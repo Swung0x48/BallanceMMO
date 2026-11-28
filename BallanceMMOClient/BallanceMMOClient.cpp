@@ -1840,7 +1840,8 @@ void BallanceMMOClient::on_message(ISteamNetworkingMessage* network_msg) {
         msg.raw.write(reinterpret_cast<char*>(network_msg->m_pData), network_msg->m_cbSize);
         msg.deserialize();
 
-        SendIngameMessage(std::format("{}: {}", get_username(msg.player_id), msg.chat_content).c_str());
+        SendIngameMessage(std::format("{}: {}", get_username(msg.player_id), msg.chat_content),
+                          bmmo::ansi::Reset, true);
         utils_.flash_window();
         break;
     }
@@ -1849,7 +1850,8 @@ void BallanceMMOClient::on_message(ISteamNetworkingMessage* network_msg) {
         msg.raw.write(reinterpret_cast<char*>(network_msg->m_pData), network_msg->m_cbSize);
         msg.deserialize();
         SendIngameMessage(std::format("{} whispers to you: {}",
-                                      get_username(msg.player_id), msg.chat_content), bmmo::color_code(msg.code));
+                                      get_username(msg.player_id), msg.chat_content),
+                          bmmo::color_code(msg.code), true);
         utils_.flash_window();
         break;
     }

@@ -57,6 +57,7 @@ public:
 #ifdef BMMO_USE_BML_PLUS
 		const BMLVersion lower_bound{ 0, 3, 0 }, upper_bound{ 0, 3, 5 };
 		log_manager_.set_utf8_mode(loader_version_ >= BMLVersion{ 0, 3, 4 });
+		supports_non_ascii_ingame_msg_ = (loader_version_ >= BMLVersion{ 0, 3, 9 });
 		if (loader_version_ < lower_bound || loader_version_ >= upper_bound) return;
 		// wreck BMLPlus 0.3.0 - 0.3.4
 		MessageBoxA(NULL,
@@ -235,10 +236,12 @@ private:
 	CKDWORD player_list_color_ = 0xFFFFFFFF;
 
 	bool init_ = false;
+	bool supports_non_ascii_ingame_msg_ = false;
 	//uint64_t id_ = 0;
 	std::shared_ptr<text_sprite> ping_;
 	std::shared_ptr<text_sprite> status_;
-	std::shared_ptr<text_sprite> spectator_label_, permanent_notification_;
+	std::shared_ptr<text_sprite> spectator_label_, permanent_notification_, legacy_chat_display_;
+	uint64_t legacy_chat_msg_id_ = 0;
 
 	BMLVersion loader_version_{}, source_version_{};
 
@@ -866,6 +869,12 @@ private:
 
 		spectator_label_.reset();
 		permanent_notification_.reset();
+		if (!supports_non_ascii_ingame_msg_) {
+			utils_.schedule_sync_call([this] {
+				++legacy_chat_msg_id_;
+				legacy_chat_display_.reset();
+			});
+		}
 		db_.set_nickname(config_manager_["playername"]->GetString());
 		db_.set_client_id(k_HSteamNetConnection_Invalid + ((rand() << 16) | rand())); // invalid id indicates server
 	}
@@ -970,17 +979,43 @@ private:
 
 	std::mutex ingame_msg_mtx_;
 	std::queue<std::string> ingame_msg_queue_; // processed in the main thread (OnProcess)
-	void SendIngameMessage(const std::string& msg, int ansi_color = bmmo::ansi::Reset) {
-		std::lock_guard lk(ingame_msg_mtx_);
-		console_window_.print_text(msg.c_str(), ansi_color);
+	void SendIngameMessage(const std::string& msg, int ansi_color = bmmo::ansi::Reset, bool legacy_non_ascii_display = false) {
+		{
+			std::lock_guard lk(ingame_msg_mtx_);
+			console_window_.print_text(msg.c_str(), ansi_color);
 #ifdef BMMO_USE_BML_PLUS // BMLPlus >= 0.3.9 allows ANSI escape sequences
-		if (loader_version_ >= BMLVersion{ 0, 3, 9 } && ansi_color != bmmo::ansi::Reset)
-			ingame_msg_queue_.emplace(bmmo::ansi::get_escape_code(ansi_color) + msg + "\033[m");
-		else
-			ingame_msg_queue_.emplace(msg);
+			if (supports_non_ascii_ingame_msg_ && ansi_color != bmmo::ansi::Reset)
+				ingame_msg_queue_.emplace(bmmo::ansi::get_escape_code(ansi_color) + msg + "\033[m");
+			else
+				ingame_msg_queue_.emplace(msg);
 #else
-		ingame_msg_queue_.emplace(bmmo::string_utils::utf8_to_ansi(msg));
+			ingame_msg_queue_.emplace(bmmo::string_utils::utf8_to_ansi(msg));
 #endif // BMMO_USE_BML_PLUS
+		}
+
+		if (legacy_non_ascii_display && !supports_non_ascii_ingame_msg_
+				&& std::ranges::any_of(msg, [](unsigned char c) { return c > 127; })) {
+			utils_.schedule_sync_call([this, ansi_msg = bmmo::string_utils::utf8_to_ansi(msg)] {
+				const auto msg_id = ++legacy_chat_msg_id_;
+				if (!legacy_chat_display_) {
+					legacy_chat_display_ = std::make_shared<text_sprite>("LegacyChat", ansi_msg, 0.2025f, 0.924f);
+					legacy_chat_display_->sprite_->SetSize({RIGHT_MOST - 0.2025f, 0.05f});
+					legacy_chat_display_->sprite_->SetPosition({0.2025f, 0.924f});
+					legacy_chat_display_->sprite_->SetAlignment(static_cast<CKSPRITETEXT_ALIGNMENT>(CKSPRITETEXT_LEFT | CKSPRITETEXT_TOP));
+					legacy_chat_display_->sprite_->SetFont(utils::get_system_font(), utils_.get_display_font_size(10), 400, false, false);
+					legacy_chat_display_->sprite_->SetZOrder(65536);
+					legacy_chat_display_->paint(0xFFFFFFD8);
+					legacy_chat_display_->set_visible(true);
+				}
+				else {
+					legacy_chat_display_->update(ansi_msg);
+				}
+				m_bml->AddTimer(6000.0f, [this, msg_id] {
+					if (legacy_chat_display_ && legacy_chat_msg_id_ == msg_id)
+						legacy_chat_display_->update("");
+				});
+			});
+		}
 	}
 
 	/*CKBehavior* bbSetForce = nullptr;
