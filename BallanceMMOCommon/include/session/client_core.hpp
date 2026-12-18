@@ -1845,6 +1845,10 @@ namespace bmmo::session {
         // headless --beam, the retail verb): made at post_step step 29 of
         // the frame that stepped T, stamped T + 1.
         void request_beam(const double position[3]);
+        // A line of the host's for the log and the journal (a NOTE at the
+        // tick the journal stands at): what the host did to the game that
+        // no other record shows (step TSK, game/trafo_catchup.hpp).
+        void host_note(const std::string& text);
 
         // ---- the intents (step INT, session/intent.hpp) ----
         // A level reset a BMMO trigger asked for (retail's restart, the

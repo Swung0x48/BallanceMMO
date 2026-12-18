@@ -46,6 +46,7 @@
 #include <game/sector_activation.hpp>
 #include <game/sector_deactivate_pin.hpp>
 #include <game/depth_test.hpp>
+#include <game/trafo_catchup.hpp>
 #include <game/hull_template.hpp>
 #include <game/mirror_clones.hpp>
 #include <game/sector_cell_split.hpp>
@@ -250,6 +251,7 @@ namespace {
         // restored module scripts make the bodies, joints and forces again
         // (plan doc 10).  The A/B.
         bool park_births = false;
+        bool trafo_catchup = true;    // test knob (--no-trafo-catchup): step TSK's before arm
         // Fork detection step FD1: --no-world-check declares no
         // CAP_WORLD_CHECK and sends no SessionWorldReport (the F-leg's
         // control); --inject-fork TICK ENTITY DX[:every] moves ENTITY (a
@@ -869,6 +871,7 @@ namespace {
                 out.dump_savestate_dir = v;
             }
             else if (arg == "--park-births") out.park_births = true;
+            else if (arg == "--no-trafo-catchup") out.trafo_catchup = false;
             else if (arg == "--no-world-check") out.world_check = false;
             else if (arg == "--inject-fork") {
                 bmmo::session::core_config::inject_fork_spec spec;
@@ -2963,6 +2966,7 @@ namespace {
             // Gameplay_Ingame survives a level exit.
             if (!depth_test_.restore(engine_->context()))
                 logf("the depth test's Test could not be handed back; its constant stays");
+            trafo_catchup_.restore(engine_->context());   // step TSK
             sector_manager_id_ = 0;
             // Step T3: the previous session's sets went at its end; the
             // registry and its level reference start over (a reboot below
@@ -3184,6 +3188,16 @@ namespace {
                 else
                     logf("the depth test was NOT pinned (%s): the level's block runs here, refused by the body guard",
                          trouble.c_str());
+            }
+            {
+                // Step TSK (game/trafo_catchup.hpp): the Trafo Manager's poll
+                // for the own ball's poses inside a re-step, which no live
+                // frame polls.
+                trafo_catchup_.restore(engine_->context());
+                const std::string trouble =
+                        args_.trafo_catchup ? trafo_catchup_.resolve(engine_->context()) : "--no-trafo-catchup";
+                if (trouble.empty()) logf("trafo catch-up: the Trafo Manager's poll found, radius %.2f", trafo_catchup_.radius());
+                else logf("trafo catch-up: off (%s)", trouble.c_str());
             }
             {
                 // The chain's own phase cell (game/checkpoint_phase.hpp): its
@@ -4095,7 +4109,12 @@ namespace {
             // body changes, the union's pass, the drive of this tick), the
             // step, and the flow after it (post_step).
             core_.pre_step();
+            // Step TSK: a transformer the own ball met inside a re-step, put
+            // before this frame's Trafo Manager (game/trafo_catchup.hpp).
+            trafo_catchup_.arm(engine_->context(), bmmo::physics::physics_direct(engine_->physics()));
             const bool ticked = engine_->tick(error);
+            if (const std::string caught = trafo_catchup_.disarm(engine_->context(), core_.next_tick()); !caught.empty())
+                core_.host_note(caught);
             live_tick_serial_ = 0;
             // Step FIN: the vanilla finish is reported as retail reports it.  Looked up
             // each frame: the All_Gameplay found at boot is not the one the level's
@@ -4953,6 +4972,8 @@ namespace {
                 }
             };
             w.before_replayed_tick = [this](uint32_t tick) {
+                // Step TSK: the pose this tick's live frame would have polled.
+                trafo_catchup_.sample(engine_->context(), bmmo::physics::physics_direct(engine_->physics()), tick);
                 if (!args_.trace_body.empty() && tick >= args_.trace_from && tick <= args_.trace_until)
                     logf("body %s before replayed tick %u: %s", args_.trace_body.c_str(), tick,
                          describe_traced_body(engine_->physics()).c_str());
@@ -5425,6 +5446,7 @@ namespace {
         bmmo::game::level_intent_watch level_intents_;       // step INT: the frame's reset delivery and Menu_Dead (game/level_intents.hpp)
         std::vector<bmmo::game::deactivate_pin> deactivate_pins_;   // N2's pins (game/sector_deactivate_pin.hpp)
         bmmo::game::depth_test_rule depth_test_;             // FULL step PRX: Gameplay_Ingame/DepthTest as a rule (game/depth_test.hpp)
+        bmmo::game::trafo_catchup trafo_catchup_;            // step TSK: the Trafo Manager's poll for re-stepped poses (game/trafo_catchup.hpp)
         bmmo::game::sector_cell_split chain_cell_split_;     // the chain's own [0][1] (game/sector_cell_split.hpp, step B2SX)
         bmmo::game::tutorial_exit tutorial_exit_;            // step RK3: the Level 1 tutorial's exit event (found at the anchor)
         bmmo::game::tutorial_factor_hold tutorial_hold_;     // step RK3H: its frame-9 write held (made at the anchor)

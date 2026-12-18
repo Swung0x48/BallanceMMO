@@ -5355,3 +5355,73 @@ past the base), a waiting heal state's retry, an undecodable heal state, a natur
 in retail, retail's in-place apply under a 13-player rewind load, the per-tick fold's cost on retail x86, a real (not
 injected) FB-class fault that engine change #27 does not cover, and whether `forget_births_after(X, present)` after an
 in-place re-step keeps the birth of a body remade inside (X, now] (the re-assign's call, unchanged).
+
+## Built (the Trafo Manager's poll for re-stepped poses, step TSK, 2026-12-17)
+
+**Why.** A player's report from a LAN session of 2026-12-16 (build ed98e67f, the custom map 镜界空轨, two players;
+the journals and the map are in `.local-tools/work/TSK`): one client "stalled, and when it recovered its paper ball
+was past the stone transformer". That client ran at 17-20 ms a tick for about 60 s (ticks 34 000-37 950); its tick
+driver rebased nine times, each rebase asking for a resync. At the one anchored at 35 598 the server's state had the
+paper ball, driven on by the keys the server held for it, 4.66 m from the stone transformer at 24 m/s. The server
+journal replayed on the map (35 700 of 35 700 ticks matched) has the ball within the transformer's 4.3 m after ticks
+35 600-35 619 and 4.59 m past it after 35 620; the client re-stepped 35 598-35 624 and its live frames went on from
+35 625 with the ball 6.2 m away. Gameplay_Ingame's Trafo Manager polls once a live frame (`Get Nearest In Group` on
+the group Trafos from the active ball, `Test` Distance < 4.3, `Ist Trafo != Ball?`) and is not replayed
+(`script_replay::select` takes no satellite), so no frame polled the crossing: no Unphysicalize, the ball stayed
+paper in every world (the world check cannot see it - all worlds agree). The player rolled back into it 290 ticks
+later. (The transformer's origin is taken 3 m below the explosion's place in the Trafo event, as on the arena.)
+
+**Client** (`game/trafo_catchup.hpp`, both hosts). Before every replayed tick (the hosts'
+`before_replayed_tick`, after the core's births) `sample()` runs the poll's own test on the active ball's body as
+the step before left it - the pose that tick's live frame would have polled: the nearest member of the block's
+group, its distance against the Test's radius, the TrafoType attributes. The first hit is kept, silently. Before
+each live frame's scripts `arm()` looks again: while the ball is inside that transformer's radius the level's own
+poll has it and nothing is touched; once it is outside, the block is pointed at the transformer (its Position input
+= the transformer's place, its Referential input without a source for that frame, its Distance output at FLT_MAX), so
+the block itself finds it at distance 0 and the level's graph runs the transformation from there: the ball is pulled
+back to the transformer, explodes and comes out in the new type, with the usual own Unphysicalize, Trafo and
+Physicalize events. After the frame `disarm()` puts the inputs back and, when the block ran, gives the one line
+(`trafo catch-up: the own ball was D from <trafo> ... before re-stepped tick T and no live frame polled it there;
+detected in the frame of tick N`), which goes to the log and, through the core's new `host_note`, to the journal as
+a NOTE. A hit ends when the block found it, when the ball has no body or the types differ no more (silently), or
+after 20 armed frames without a poll (`given up`, the first 8 logged). A replayed tick whose pose a live frame did
+poll leaves a hit too - a rewind between the manager's detection and its Unphysicalize two frames later re-steps the
+ball inside the radius - and that hit is dropped without a write or a line: the ball is inside the radius until it
+has no body. The block's inputs are written only for a ball that left a transformer in its old type, which the
+level's graph does not allow. No CK object is made (the first build's session parameter for the empty referential
+moved every later object's id and with it the row order of the s23 references' checkpoints: 38 journals differed,
+every send equal). The headless client's `--no-trafo-catchup` is the leg's before arm. No wire, protocol, server,
+engine or reference change.
+
+**Not covered: the server-only ticks.** A rebase renumbers the client's world by its delta (30-89 ticks in the
+report); the server's world ran those ticks with held keys and the resync's state is of their last one. A
+transformer the ball both entered and left there is seen by neither a live frame nor a replayed tick. In the report
+the gaps (delta minus the frames waited for the state) were 1-66 ticks against re-steps of 8-34; the paper ball
+crossed the transformer in 20 ticks. Closing it needs the server (the member's ball path over its substituted ticks
+in the resync state, or the server's own poll for them): a wire change, not built.
+
+**Evidence.** The TSK leg (`.local-tools/work/TSK/tsk_leg.sh`: one headless client on the arena, snapshots off, its
+stone ball beamed 30 m short of `P_Trafo_Wood` at 400 and driven through it; without a stall the manager polls it at
+534 and Ball_Wood is physicalized at 701). With `--stall-ms 490:800` the client rebases, the resync is anchored at
+543 with the ball 1.9 m from the transformer and re-stepped 15 ticks to 558, past the far edge. Catch-up off
+(`--no-trafo-catchup`): no transformation, the ball goes on as stone (the report's bug). On: `the own ball was 1.928
+from P_Trafo_Wood_MF (radius 4.3) before re-stepped tick 544 and no live frame polled it there; detected in the frame
+of tick 559`, the own ball unphysicalized at 561, the explosion at the transformer (x 4e-8), Ball_Wood at 726. No
+stall: no catch-up line, Ball_Wood at 701 with the explosion's tick, place and seed as before the step; the same
+with a forced rewind 8 deep every 2 ticks (12 of them anchored at 520-539, each re-stepping the ball inside the
+radius around the manager's own detection). The server journal replays exactly in every arm. Also run on the first
+build: the stall at 522 (the client's own world reaches the transformer on a live frame while the resync is pending:
+the manager detects it itself, unphysicalized at 588 before the state applied at 591, Ball_Wood at 753, no catch-up
+line), and the stall of 1000 ms at 490 (anchor 558, the ball already out of the 4.3 m: the server-only case above,
+not caught - the ball stays stone; the same on the build before the step).
+Retail (`.local-tools/work/TSK/retail_tsk.py`, two game copies on the arena as a custom map, the leg's key record,
+`session stall 800` sent to copy 1 near tick 490; `scripts/retail/tskr1`): the game thread stalled at 500, the
+resync was anchored at 553 and re-stepped 4 ticks, `the own ball was 4.246 from P_Trafo_Wood_MF ... before
+re-stepped tick 554 ...; detected in the frame of tick 558`, unphysicalized at 560, Ball_Wood at 725 at the
+transformer.
+
+**Not exercised:** a fork heal's re-step across a transformer, a hit waiting out a pause (the 20-frame patience),
+two transformers inside one re-step, a level whose Trafo Manager differs from the original graph (the resolve then
+reports why and the catch-up is off), the pull from tens of metres away (the legs' ball is about 5 m past the
+transformer), retail beyond the one run. The same class is open for the level's other own-ball triggers that
+Gameplay scripts poll on live frames only (checkpoints, the level end's balloon, extra lives and points).

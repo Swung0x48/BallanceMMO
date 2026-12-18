@@ -2783,6 +2783,11 @@ namespace bmmo::session {
         for (int k = 0; k < 3; ++k) s.beam_position_[k] = position[k];
     }
 
+    void session_client_core::host_note(const std::string& text) {
+        logf("%s", text.c_str());
+        journal_.note(text);
+    }
+
     void session_client_core::apply_requested_beam(uint32_t tick) {
         if (!s.beam_requested_) return;
         s.beam_requested_ = false;
