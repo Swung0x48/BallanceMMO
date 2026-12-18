@@ -47,6 +47,7 @@
 #include <game/sector_deactivate_pin.hpp>
 #include <game/depth_test.hpp>
 #include <game/trafo_catchup.hpp>
+#include <game/unique_part_names.hpp>
 #include <game/hull_template.hpp>
 #include <game/mirror_clones.hpp>
 #include <game/sector_cell_split.hpp>
@@ -3174,6 +3175,9 @@ namespace {
                 logf("the chains' sector deactivation (IngameParameter[0][2]) pinned to 0 in %d of 2 (%s)", pinned,
                      report.c_str());
             }
+            // Step CMF (game/unique_part_names.hpp): a level object named like
+            // a module's part gets a name of its own, as in the server's world.
+            for (const std::string& line: bmmo::game::unique_part_names(engine_->context())) logf("%s", line.c_str());
             {
                 // FULL step PRX (game/depth_test.hpp): Gameplay_Ingame/
                 // DepthTest's Test pinned; the core runs its rule at one point

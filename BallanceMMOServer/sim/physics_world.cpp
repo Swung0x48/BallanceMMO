@@ -393,6 +393,9 @@ namespace bmmo::sim {
         } else {
             log("world: the chains' sector deactivation is NOT pinned (--n2-pin off)");
         }
+        // Step CMF (game/unique_part_names.hpp): a level object named like a
+        // module's part gets a name of its own, as in every client world.
+        for (const std::string& line: bmmo::game::unique_part_names(engine_->context())) log("world: " + line);
         // FULL step PRX (game/depth_test.hpp): Gameplay_Ingame/DepthTest's
         // Test pinned; tick() runs its rule at one point of every tick, as
         // every client world does (the clients' body guard refused the

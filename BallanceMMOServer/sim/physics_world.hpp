@@ -42,6 +42,7 @@
 #include <game/force_block_alias.hpp>
 #include <game/tutorial_exit.hpp>
 #include <game/depth_test.hpp>
+#include <game/unique_part_names.hpp>
 #include <game/mirror_clones.hpp>
 #include <game/sector_cell_split.hpp>
 #include <game/sector_activation.hpp>

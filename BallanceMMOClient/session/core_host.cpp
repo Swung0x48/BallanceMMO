@@ -63,6 +63,7 @@
 #include <game/checkpoint_phase.hpp>
 #include <game/depth_test.hpp>
 #include <game/trafo_catchup.hpp>
+#include <game/unique_part_names.hpp>
 #include <game/force_block_alias.hpp>
 #include <game/host_backend.hpp>
 #include <game/hull_template.hpp>
@@ -3889,6 +3890,10 @@ void BallanceMMOClient::core_host_anchor() {
                            "freezes from that frame until the exit takes", bmmo::session::SESSION_CLOCK_TUTORIAL_FREEZE_FRAME,
                            hold_trouble.c_str());
     }
+    // Step CMF (game/unique_part_names.hpp): a level object named like a
+    // module's part gets a name of its own, as in the server's world.
+    for (const std::string& line: bmmo::game::unique_part_names(m_bml->GetCKContext()))
+        logger_->Info("Physics session: %s", line.c_str());
     // FULL step PRX (game/depth_test.hpp): the level's fall handler for free
     // props as a rule at one tick in every world (the body guard refused the
     // block here, so only the server's world removed a fallen prop).

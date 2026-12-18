@@ -5425,3 +5425,54 @@ two transformers inside one re-step, a level whose Trafo Manager differs from th
 reports why and the catch-up is off), the pull from tens of metres away (the legs' ball is about 5 m past the
 transformer), retail beyond the one run. The same class is open for the level's other own-ball triggers that
 Gameplay scripts poll on live frames only (checkpoints, the level end's balloon, extra lives and points).
+
+## Built (a level object named like a module's part gets a name of its own, step CMF, 2026-12-17)
+
+**Why.** The same report as step TSK's (a LAN session of 2026-12-16 on the custom map 镜界空轨, resource 645 of
+dl.ballance.top, build ed98e67f): every member's world differed from the server's from the first sample to the
+session's end - one episode per member, 132 in-place heals each 10 s apart, none held, every one "shared, not
+counted". The differing rows were presences: `P_Modul_19_Flaps` (sector 1) and `Modul17_Dreharme` (sector 2) in the
+server's world, in neither client's. Both are the parts of the PH templates' own objects (the un-numbered
+`P_Modul_19_MF` and `P_Modul_17_MF`; the builder's copies 001-003 and the placement's `_R` copies were in every
+world). In the original game the two modules behave as their scripts say, whatever else is in the level:
+P_Modul_19's flaps are physicalized at the sector's activation (mass 3, friction 0.7, elasticity 0.4, start frozen),
+hinged to the fixed cube without limits and woken when the ball comes within 50; P_Modul_17's arm is physicalized
+(mass 3, three convex hulls, not frozen), hinged the same way and held by a spring (constant 0.32); the sector's
+deactivation takes hinge, spring and body away and restores the initial pose.
+
+**Cause.** The map's level file holds hidden leftovers named `P_Modul_19_Flaps`, `P_Modul_19_Axis` and
+`Modul17_Dreharme` (ids below the PH templates': loaded first). The level's scripts hold their objects by reference,
+so the modules physicalized their own parts in every world. A session's worlds name a body by its entity, and a
+name lookup (`find_entity`, the hosts' `GetObjectByNameAndParentClass`) takes the first 3D entity of the name: the
+leftover, which has no body. The clients, which look their bodies up by name, had no row, no record and no restore
+of the real flap and arm (the game drove them as in single player, uncorrected); the server's world, which reads
+its bodies from the engine, had the rows.
+
+**Every world** (`game/unique_part_names.hpp`; the server's `physics_world`, the headless client and the retail host
+call it at the anchor, beside the depth test's pin). Of the 3D entities that share a name, the ones the level's
+scripts use - referenced by a parameter, or below an entity that is (a module's root and its children) - keep it and
+every other one is renamed `<name>_L<n>`; nothing is renamed when the scripts use none or all of them. The same
+level file gives the same renames in every world, a renamed entity has no body and no script, and no CK object is
+made. The names stay as they are after the session (the level's reload makes the objects again). No wire, protocol,
+journal, engine or reference change: the original levels and the arena share no name between a part and anything
+else (the reference runs' `lookup_cache` lines: shared=0).
+
+**Rejected.** Preferring the entity with a body in the bridge's `find_entity`, then the one a Physicalize block
+targets: built first; sector 1 agreed, and in sector 2 the calibration rewind re-created the arm 2.65e-10 off its
+birth record (an episode at tick 66 for both members, healed), because the hosts' own by-name lookups (about
+twenty) still took the leftover while the arm had no body.
+
+**Evidence.** The CMF leg (`.local-tools/work/CMF/cmf_leg.sh`: two headless clients on the map from sector 1 and
+from sector 2, 30 s each, snapshots off). Before the step (build 9887a2f4): the world check opens an episode at tick
+66 in both clients and the heals do not hold (`1 unmapped`, "goes on without 1 body this world lacks:
+P_Modul_19_Flaps"). On this build: `unique names: the level's P_Modul_19_Flaps #43372, which no script uses, is
+P_Modul_19_Flaps_L1` (and the other two) in the server's log and both clients', 0 episodes, every sample of both
+members compared and equal in both sectors, the server journal replays exactly.
+Retail (`.local-tools/work/CMF/retail_cmf.py`, two game copies on the map as a BML+ custom map in slot 9, the Arch
+server; `scripts/retail/cmfr1`): both copies log the three renames, the server journal has 0 episodes and every
+sample of both members compared and equal (44 compared, 0 differing).
+
+**Not exercised:** a ball on the flaps or against the arm on this map (the legs run without input), a level whose
+scripts reference a leftover too (nothing is renamed then, and the name's lookups stay the scan's), two bodies of
+one name (the retail levels' twin modules: placement's subject, not this step's), a second session in one level
+load (the names are unique already: nothing to do).
