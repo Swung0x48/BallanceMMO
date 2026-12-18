@@ -1883,6 +1883,9 @@ namespace bmmo::sim {
         // Step GAP: where every member's ball is after this tick.
         for (const auto& [player, buffer]: s.inputs) {
             auto& ring = s.own_paths[player];
+            // One place a tick, without a gap: a member that was out of the
+            // inputs for some ticks (a leave and a rejoin) starts over.
+            if (!ring.places.empty() && ring.first + static_cast<uint32_t>(ring.places.size()) != tick) ring.places.clear();
             if (ring.places.empty()) ring.first = tick;
             float place[3];
             const float none = std::numeric_limits<float>::quiet_NaN();
