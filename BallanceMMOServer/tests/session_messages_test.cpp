@@ -9,7 +9,9 @@
 #include <message/session_assign_msg.hpp>
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 
 // the individual message headers are not self-contained (they rely on the
@@ -189,7 +191,7 @@ TEST(SessionStartMsg, MechanismSlots) {
 // option WORLD_SESSION_CLOCK (bit 3) round-trips with the others.
 TEST(SessionStartMsg, SessionClockBitRoundTrips) {
     EXPECT_EQ(1u << 3, bmmo::session::WORLD_SESSION_CLOCK);
-    EXPECT_EQ(43u, bmmo::session::PHYSICS_PROTOCOL_VERSION);
+    EXPECT_EQ(44u, bmmo::session::PHYSICS_PROTOCOL_VERSION);
     bmmo::session_start_msg msg{};
     msg.mode = bmmo::room::mode::Physics;
     msg.world_options = bmmo::session::WORLD_SESSION_CLOCK | bmmo::session::WORLD_PLACEMENT_CLONES;
@@ -1079,10 +1081,18 @@ TEST(SessionResyncStateMsg, RoundTripWithEveryTrailingSection) {
     msg.scripts.assign(4000, 0x5a);
     msg.savestate.assign(150000, 0x11);
     msg.savestate.back() = 0x22;
+    // Protocol 44: the own path, a tick without a body in it.
+    msg.own_path_first = 1505;
+    msg.own_path = {{1.5f, 2.0f, -3.25f}, {std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f}, {1.75f, 2.0f, -3.0f}};
     const std::string bytes = msg.body_bytes();
     EXPECT_GT(bytes.size(), 154000u);
     bmmo::session_resync_state_msg parsed;
     ASSERT_TRUE(parsed.read_body_bytes(bytes));   // tick and base are the header's
+    EXPECT_EQ(1505u, parsed.own_path_first);
+    ASSERT_EQ(3u, parsed.own_path.size());
+    EXPECT_EQ(-3.25f, parsed.own_path[0].z);
+    EXPECT_TRUE(std::isnan(parsed.own_path[1].x));
+    EXPECT_EQ(1.75f, parsed.own_path[2].x);
     ASSERT_EQ(2u, parsed.rows.size());
     EXPECT_EQ(bmmo::session::body_kind::Ball, parsed.rows[0].kind);
     EXPECT_EQ(3u, parsed.rows[0].owner);
@@ -1971,16 +1981,18 @@ TEST(TrafoWire, TheResyncStateCarriesTheLedger) {
         bmmo::session_resync_state_msg cut{};
         EXPECT_FALSE(cut.read_body_bytes(bytes.substr(0, len))) << "accepted a body truncated to " << len << " bytes";
     }
-    // A life 0 is refused.
+    // A life 0 is refused.  (The body ends with the own path, protocol 44:
+    // empty here, its first tick and count.)
+    const size_t path = 4 + 2;
     std::string zero = bytes;
-    zero[zero.size() - 2 - 4] = 0;
-    zero[zero.size() - 2 - 3] = 0;
+    zero[zero.size() - path - 2 - 4] = 0;
+    zero[zero.size() - path - 2 - 3] = 0;
     bmmo::session_resync_state_msg zeroed;
     EXPECT_FALSE(zeroed.read_body_bytes(zero));
     // A forged count past the cap, an unknown piece type and an unknown
     // bit are refused.
     std::string forged = bytes;
-    const size_t count_at = bytes.size() - 2 * 1 - 2 * 2 - 2 * (4 + 1 + 1 + 4 + 12 + 4 + 4) - 2;
+    const size_t count_at = bytes.size() - path - 2 * 1 - 2 * 2 - 2 * (4 + 1 + 1 + 4 + 12 + 4 + 4) - 2;
     const uint16_t too_many = static_cast<uint16_t>(bmmo::session_resync_state_msg::kMaxTrafoLedger + 1);
     std::memcpy(&forged[count_at], &too_many, sizeof(too_many));
     bmmo::session_resync_state_msg capped;

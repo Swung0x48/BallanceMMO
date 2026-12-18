@@ -5476,3 +5476,59 @@ sample of both members compared and equal (44 compared, 0 differing).
 scripts reference a leftover too (nothing is renamed then, and the name's lookups stay the scan's), two bodies of
 one name (the retail levels' twin modules: placement's subject, not this step's), a second session in one level
 load (the names are unique already: nothing to do).
+
+## Built (the own path, step GAP, 2026-12-17)
+
+**Why.** Step TSK's catch-up sees the ticks a resync re-steps. A stalled client's tick driver jumps further than
+that: the ticks from its last own input to the resync's anchor S exist in the server's world alone, stepped with a
+substitute for the member's input (its last keys held), and a transformer the ball both entered and left there was
+seen by no live frame and no replayed tick. In step TSK's scene a stall of 1000 ms left the ball stone past
+`P_Trafo_Wood` (anchor 558, the crossing 534-557); in the report the rebases' deltas minus the frames waited for
+the state were 1-66 ticks against the paper ball's 20 ticks through the transformer. The user's decisions of
+2026-12-17: build it with a protocol change; the late pull back to the transformer is acceptable; the level's other
+own-ball polls go the same way.
+
+**Wire, protocol 44.** `SessionResyncState`'s body ends with the receiving member's own path: `own_path_first`, a
+count (at most `kMaxOwnPath`, 5 s of ticks) and three floats a tick - the member's ball after each tick from its
+last own input (the runner's `acked`) + 1 to S, NaN where it had no body, from the first tick with one. Empty when
+S had the member's own input: a fork heal's in-place state nearly always, a re-assign's after a rebase never. A 43
+peer's body reader stops before it, so the handshake refuses it.
+
+**Server** (`session_runner`, simulation thread). After every tick each member's ball place
+(`physics_world::ball_place`) goes into the member's ring of the last `kMaxOwnPath` ticks; both state captures (a
+re-assign's, a heal's) take the path from it (`take_own_path`). The `resync_state` record gains `path_first` and
+`path_ticks`; the places are the server journal's replay's.
+
+**Client.** The core hands each place of the path to the platform's optional `own_place` right before the state's
+re-step (one log line with the path's ticks); both hosts give it to `trafo_catchup::sample_place`, the poll's test on
+a place instead of the body. The first hit of path and re-step is kept; the rest is step TSK's: armed once the ball
+is outside the radius, the level's own Trafo Manager takes the transformer, one NOTE (`... after the server's tick T
+...` for a path hit).
+
+**Evidence.** The TSK leg with two more arms (`.local-tools/work/TSK/tsk_leg.sh`, six arms): `gap` (a stall of
+1000 ms at 490: the state of tick 556 carries the path over 491-556, `the own ball was 4.103 from P_Trafo_Wood_MF
+(radius 4.3) after the server's tick 533` - the pose the unstalled run's manager polls at 534 -, detected in the
+frame of 572, Ball_Wood at 739 at the transformer; before the step the ball stayed stone); `live` (a stall of 800 ms
+at 522: the client's own world reaches the transformer on a live frame while the resync is pending, the manager
+detects it itself: no catch-up line, Ball_Wood at 753); `on` (800 ms at 490) now takes its hit from the path too
+(tick 533, detected at 559, Ball_Wood at 726); `off`, `ctl` and `rb` as in step TSK. The server journal replays
+exactly in every arm.
+Retail (`.local-tools/work/TSK/retail_tsk.py`, `session stall 1000` to copy 1; `scripts/retail/gapr1`): the game
+thread stalled at 492, the resync was anchored at 558 with the ball past the transformer, `the own ball was 4.103
+from P_Trafo_Wood_MF (radius 4.3) after the server's tick 532 ...; detected in the frame of tick 563`, Ball_Wood at
+730 at the transformer.
+
+**References moved, all because protocol 44 changes the handshake and the state's body:** core_ref_s24 (s23's
+twelve arms with S18/record.py's recipe; four of its states carry a path, no arm has a catch-up), LBM gapg2 (rows
+byte-equal to fd3g1's), L6 pf_gapg2_1, K7 `scripts/retail/gapg2_ctl_h_150_1/capture{1,2}.bmic` (each replayed in
+Player.exe to its end marker at frame 4373, journal identical); fast_gate / wire_check / full_gate default to them.
+What shows nothing else moved: the full gate gapg2 ran its LBM and L6 legs against the protocol-43 references
+(fd3g1, pf_fd3g1_1) with only the `resync_state` kind left out: 89/89 and 14/14 journals equal.
+
+**Not exercised:** a path with a tick without a body (a death inside the substituted ticks), a path cut at
+`kMaxOwnPath` (a stall of more than 5 s), a fork heal's state with a path (a member substituted at the heal's X), a
+late joiner's first state, two transformers in one path. Still open, the user's decision to build them on this
+path: the level's other own-ball polls that only live frames run - the checkpoints (PC_TwoFlames, 6.5 from
+Ball_Pos_Frame), the extra lives (4.5) and the extra points (TT Extra, 3). The level end needs nothing (the airship
+zone is the engine's and read in replayed ticks, and the ball is per-world inside it); a fall through a thin depth
+cube inside unseen ticks is the same class and not planned.

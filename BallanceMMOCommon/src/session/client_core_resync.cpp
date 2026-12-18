@@ -19,6 +19,7 @@
 #include "session/client_core.hpp"
 #include "session/resync_rules.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -915,6 +916,22 @@ namespace bmmo::session {
                 platform_.forget_births_after(tick, entities);
             };
             s.spawn_forget_cursor_valid_ = false;   // FULL step GHF
+            // Step GAP (protocol 44): the own ball over the ticks before S
+            // that only the server's world stepped, for the host's own-ball
+            // polls, before the re-step's ticks.
+            if (platform_.own_place && !st.own_path.empty()) {
+                uint32_t places = 0;
+                for (size_t k = 0; k < st.own_path.size(); ++k) {
+                    const auto& p = st.own_path[k];
+                    if (std::isnan(p.x)) continue;
+                    const double place[3] = {p.x, p.y, p.z};
+                    platform_.own_place(st.own_path_first + static_cast<uint32_t>(k), place);
+                    ++places;
+                }
+                logf("resync: the server's state of tick %u carries the own ball's path over ticks %u..%u (%u with a body), which "
+                     "this world never stepped",
+                     anchor, st.own_path_first, st.own_path_first + static_cast<uint32_t>(st.own_path.size()) - 1, places);
+            }
             const uint64_t rollbacks_before = s.rollback_.stats().rollbacks, resim_before = s.rollback_.stats().resim_ticks;
             ok = s.rollback_.resync(resync_world, anchor, now, spec, input_at, restored,
                                     "resync from the server's tick " + std::to_string(anchor));

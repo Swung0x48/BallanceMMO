@@ -111,7 +111,7 @@ namespace bmmo::session {
         constexpr stat_field resync_state[] = {
             {"player", 'i'}, {"tick", 'i'}, {"base", 'i'}, {"rows", 'i'}, {"script_bytes", 'i'},
             {"savestate_bytes", 'i'}, {"raw_bytes", 'i'}, {"frame_bytes", 'i'}, {"ref_tick", 'i'},
-            {"last_full", 'i'}, {"counted_through", 'i'}, {"error", 's'}};
+            {"last_full", 'i'}, {"counted_through", 'i'}, {"error", 's'}, {"path_first", 'i'}, {"path_ticks", 'i'}};
         constexpr stat_field resync_cost[] = {{"player", 'i'}, {"tick", 'i'}, {"capture_us", 'i'}, {"code_us", 'i'}};
         constexpr stat_field resync_wire[] = {{"player", 'i'}, {"tick", 'i'}, {"frame_bytes", 'i'}, {"wire_bytes", 'i'},
                                               {"sent", 'i'}};

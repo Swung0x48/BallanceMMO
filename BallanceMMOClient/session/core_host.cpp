@@ -5300,6 +5300,11 @@ bmmo::session::session_platform BallanceMMOClient::core_host_platform() {
     };
     // FULL step PRX (game/depth_test.hpp): the level's fall handler for free
     // props, live and in every replayed tick, where the server's world runs it.
+    // Step GAP (protocol 44): the own ball's places over the ticks only the
+    // server's world stepped, for the Trafo Manager's poll.
+    p.own_place = [this](uint32_t tick, const double place[3]) {
+        core_trafo_catchup.sample_place(m_bml->GetCKContext(), tick, place);
+    };
     p.depth_test = [this](uint32_t tick) {
         if (!core_depth_test.pinned()) return;
         core_depth_test.step(m_bml->GetCKContext(), static_cast<const bmmo::physics::physics_view*>(&physics_view_), tick,

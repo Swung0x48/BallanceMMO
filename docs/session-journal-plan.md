@@ -207,6 +207,15 @@ compared with a reference recorded before them. `session_facts.py --intents` lis
 renders them as the lines the log readers parse); `scripts/pubtest_report.py` and `scripts/telemetry_report.py`
 read journals only.
 
+### The own path (step GAP, protocol 44, 2026-12-17; version 10 unchanged)
+
+The server's `resync_state` record gains `path_first` and `path_ticks`: the ticks of the receiving member's own-ball
+path the state carries (the ticks after the member's last own input up to the state's tick; 0 and 0 when that tick
+had its own input). The places themselves are not journaled: the server journal's replay gives the ball at every
+tick (`BallanceMMOSimTool --replay-session ... --placement-trace PATH --placement-trace-player ID`). The client's
+catch-up writes a NOTE when the level's script took a missed transformer (`trafo catch-up: the own ball was D from
+<trafo> ... after the server's tick T | before re-stepped tick T ...; detected in the frame of tick N`).
+
 ## Config
 
 ```yaml

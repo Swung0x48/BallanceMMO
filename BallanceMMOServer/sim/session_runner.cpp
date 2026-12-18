@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <ctime>
 #include <system_error>
 
@@ -845,6 +846,7 @@ namespace bmmo::sim {
             bmmo::session::lead_sector_forget(s.leads, player);
             s.leads.erase(player);
             s.acked.erase(player);
+            s.own_paths.erase(player);
             s.waits.erase(player);
             s.waits_journalled.erase(player);
             s.bodiless.forget(player);
@@ -1374,6 +1376,28 @@ namespace bmmo::sim {
     // body.  Here, on the sim thread, where the state is captured and handed
     // to the server: nothing else reaches the member in between, so the
     // message order to it is what it was.
+    // Step GAP (protocol 44): `player`'s ball over the ticks after its last
+    // own input up to `tick`, from the ring (empty when `tick` had its own
+    // input, or the ring holds none of them).
+    void session_runner::take_own_path(session_state& s, uint32_t player, uint32_t tick, physics_world::resync_state& state) {
+        state.own_path_first = 0;
+        state.own_path.clear();
+        const auto ring = s.own_paths.find(player);
+        if (ring == s.own_paths.end() || ring->second.places.empty()) return;
+        const auto acked = s.acked.find(player);
+        uint32_t first = acked == s.acked.end() ? ring->second.first : acked->second + 1;
+        if (static_cast<int32_t>(first - ring->second.first) < 0) first = ring->second.first;
+        const uint32_t end = ring->second.first + static_cast<uint32_t>(ring->second.places.size());   // one past the last
+        if (static_cast<int32_t>(tick + 1 - end) < 0 || static_cast<int32_t>(first - tick) > 0) return;
+        // From the first tick with a body (a joiner's ticks before its ball: nothing to say).
+        while (first != end && static_cast<int32_t>(first - tick) <= 0 && std::isnan(ring->second.places[first - ring->second.first].x))
+            ++first;
+        state.own_path_first = first;
+        for (uint32_t t = first; t != end && static_cast<int32_t>(t - tick) <= 0; ++t)
+            state.own_path.push_back(ring->second.places[t - ring->second.first]);
+        if (state.own_path.empty()) state.own_path_first = 0;
+    }
+
     void session_runner::encode_resync_state(session_state& s, const bmmo::session::resync_ref_id& claim,
                                              resync_state_out& out) {
         const auto started = clock::now();
@@ -1387,6 +1411,8 @@ namespace bmmo::sim {
         body.scripts.swap(out.state.scripts);
         body.savestate.swap(out.state.savestate);
         body.trafo_ledger.swap(out.state.trafo_ledger);
+        body.own_path_first = out.state.own_path_first;
+        body.own_path = out.state.own_path;
         std::string raw = body.body_bytes();
         body.rows.swap(out.state.rows);
         body.clones.swap(out.state.clones);
@@ -1429,6 +1455,7 @@ namespace bmmo::sim {
             out.tick = tick;
             out.base = r->second.base;
             s.world->capture_resync_state(out.player, out.state);
+            take_own_path(s, out.player, tick, out.state);
             out.emit_us = static_cast<uint64_t>(
                     std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - started).count());
             encode_resync_state(s, r->second.claim, out);
@@ -1446,7 +1473,8 @@ namespace bmmo::sim {
                                {out.player, tick, out.base, out.state.rows.size(), out.state.scripts.size(),
                                 out.state.savestate.size(), out.raw_size, out.frame.size(),
                                 out.ref_kind == bmmo::session::RESYNC_REF_PREVIOUS ? out.ref_tick : 0u,
-                                r->second.last_full, r->second.counted_through, out.state.error});
+                                r->second.last_full, r->second.counted_through, out.state.error,
+                                out.state.own_path_first, out.state.own_path.size()});
                 s.journal.stat(tick, bmmo::session::stat_kind::resync_cost, {out.player, tick, out.emit_us, out.encode_us});
             }
             r = s.resync_requests.erase(r);
@@ -1478,6 +1506,7 @@ namespace bmmo::sim {
         out.flags = bmmo::session_resync_state_msg::FLAG_IN_PLACE;
         out.episode = order->episode;
         s.world->capture_resync_state(out.player, out.state);
+        take_own_path(s, out.player, tick, out.state);
         out.emit_us = static_cast<uint64_t>(
                 std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - started).count());
         encode_resync_state(s, order->held, out);
@@ -1850,6 +1879,19 @@ namespace bmmo::sim {
                 s.journal.note(tick, "end: tick " + std::to_string(tick) + " failed: " + error);
             if (callbacks_.on_failed) callbacks_.on_failed(s.id, error);
             return;
+        }
+        // Step GAP: where every member's ball is after this tick.
+        for (const auto& [player, buffer]: s.inputs) {
+            auto& ring = s.own_paths[player];
+            if (ring.places.empty()) ring.first = tick;
+            float place[3];
+            const float none = std::numeric_limits<float>::quiet_NaN();
+            if (s.world->ball_place(player, place)) ring.places.push_back({place[0], place[1], place[2]});
+            else ring.places.push_back({none, none, none});
+            if (ring.places.size() > bmmo::session::kMaxOwnPath) {
+                ring.places.pop_front();
+                ++ring.first;
+            }
         }
         {   // step G2: the candidates of the next step, for its guard
             s.probe_set.clear();

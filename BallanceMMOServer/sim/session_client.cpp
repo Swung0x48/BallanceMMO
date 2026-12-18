@@ -1984,6 +1984,11 @@ namespace {
             // FULL step PRX (game/depth_test.hpp): the level's fall handler
             // for free props, live and in every replayed tick, where the
             // server's world runs it.
+            // Step GAP (protocol 44): the own ball's places over the ticks
+            // only the server's world stepped, for the Trafo Manager's poll.
+            p.own_place = [this](uint32_t tick, const double place[3]) {
+                trafo_catchup_.sample_place(engine_->context(), tick, place);
+            };
             p.depth_test = [this](uint32_t tick) {
                 if (!depth_test_.pinned()) return;
                 depth_test_.step(engine_->context(), bmmo::physics::physics_direct(engine_->physics()), tick,

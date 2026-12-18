@@ -389,9 +389,17 @@ namespace bmmo::sim {
             // bodies at this tick, a live explosion, or a reset not yet past
             // its Restore IC (empty without trafo_inputs).
             std::vector<bmmo::session::trafo_ledger_entry> trafo_ledger;
+            // Step GAP (protocol 44): the member's own ball over its last
+            // substituted ticks up to this state's (the runner's: it knows
+            // which ticks had the member's own input).
+            uint32_t own_path_first = 0;
+            std::vector<bmmo::session::own_place> own_path;
             std::string error;   // what could not be captured ("" when all of it was)
         };
         void capture_resync_state(uint32_t player, resync_state& out);
+        // Step GAP: where `player`'s ball is now (after the last step);
+        // false without a body.
+        bool ball_place(uint32_t player, float place[3]);
 
         // The sectors the world is running: every sector any member has
         // entered (session/sector_union.hpp), each started by update_sectors()

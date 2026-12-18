@@ -327,7 +327,13 @@ namespace bmmo::session {
     //      physics session (SessionWorldFork healing / kick); SessionResync
     //      carries a reason byte.  A 42 peer reads neither, so the handshake
     //      refuses it.
-    constexpr uint32_t PHYSICS_PROTOCOL_VERSION = 43;
+    //  44  The own path, step GAP: SessionResyncState's body ends with the
+    //      receiving member's own ball over the ticks before S the server
+    //      stepped with a substitute for its input (a first tick, a count,
+    //      three floats a tick), for the level's own-ball polls those ticks
+    //      never had in that member's game (game/trafo_catchup.hpp).  A 43
+    //      peer's body reader stops before it, so the handshake refuses it.
+    constexpr uint32_t PHYSICS_PROTOCOL_VERSION = 44;
     // The protocol whose SessionStart entries carry `life` (step M1).
     constexpr uint32_t PHYSICS_PROTOCOL_MEMBER_LIVES = 18;
     // The protocol whose SessionStart carries `mechanism_slots` (step Q7).
@@ -685,6 +691,14 @@ namespace bmmo::session {
     // float), and in whole microseconds (truncated: 15151 at 66 Hz; the
     // schedulers' tick).
     constexpr double TICK_SECONDS = 1.0 / TICK_RATE;
+
+    // Step GAP (protocol 44): a member's own ball after one tick the server
+    // stepped with a substitute for its input (NaN: no body), and the most
+    // such ticks a resync state carries, the last ones before its S.
+    struct own_place {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+    };
+    constexpr size_t kMaxOwnPath = 5 * TICK_RATE;
     constexpr double TICK_MS = 1000.0 / TICK_RATE;
     constexpr double TICK_MICROS = 1000000.0 / TICK_RATE;
     constexpr float TICK_DELTA_MS = 1000.0f / TICK_RATE;

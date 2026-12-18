@@ -631,6 +631,15 @@ namespace bmmo::sim {
             // The last such ticks, for the late-event attribution above.
             std::deque<uint32_t> early_ticks;
             std::map<uint32_t, uint32_t> acked;
+            // Step GAP (protocol 44): each member's ball after every tick,
+            // the last kMaxOwnPath of them (NaN without a body); own_first is
+            // the tick of the front.  A resync state takes the ticks after
+            // the member's last own input (acked) from it.
+            struct own_path_ring {
+                uint32_t first = 0;
+                std::deque<bmmo::session::own_place> places;
+            };
+            std::map<uint32_t, own_path_ring> own_paths;
             // The ORIGIN of each player's last applied Physicalize: an
             // Unphysicalize stamped at or before it is a copy that lost its
             // place (protocol 6) and would take the newer ball out.  Origins,
@@ -855,6 +864,7 @@ namespace bmmo::sim {
         void log(const std::string& text);
         void warn(const std::string& text);   // step SLQ: callbacks_.warn, else log
         void encode_resync_state(session_state& s, const bmmo::session::resync_ref_id& claim, resync_state_out& out);
+        void take_own_path(session_state& s, uint32_t player, uint32_t tick, physics_world::resync_state& state);
         // Step JNL: an S1 line of the lateness meter ("[session N] S1 kind
         // key=value ...", every one goes through log()) as a CLOCK s1 record
         // of that session: its kind and the rest of the line (CLOCK: the

@@ -1667,6 +1667,16 @@ namespace bmmo::sim {
         if (options_.trafo_inputs) capture_trafo_ledger(out.trafo_ledger);
     }
 
+    bool physics_world::ball_place(uint32_t player, float place[3]) {
+        const auto it = players_.find(player);
+        if (it == players_.end() || !it->second.physicalized || !it->second.ball || !it->second.ball->GetName()) return false;
+        bmmo_physics_body_state body{};
+        std::string error;
+        if (!bmmo::physics::get_body_state(physics(), it->second.ball->GetName(), body, error)) return false;
+        for (int k = 0; k < 3; ++k) place[k] = static_cast<float>(body.position[k]);
+        return true;
+    }
+
     void physics_world::collect_bodies(bool full, bool bookkeeping, std::vector<bmmo::session::body_state>& out, bool number) {
         using bmmo::session::body_kind;
         using bmmo::session::body_state;

@@ -80,6 +80,16 @@ namespace bmmo {
         // its final resets), so twice the member cap.  The server logs a
         // ledger cut at it.
         static constexpr size_t kMaxTrafoLedger = 3 * 2 * session::MAX_PLAYERS_PER_SESSION;
+        // Protocol 44 (step GAP): the receiving member's own ball over the
+        // ticks before S that the server stepped with a substitute for its
+        // input - own_path[k] is the ball's place after tick own_path_first
+        // + k, NaN where it had no body.  Those ticks exist in the server's
+        // world alone (a stalled client's tick driver jumps over them), so
+        // the level's own-ball polls of that member's game never saw them
+        // (game/trafo_catchup.hpp).  Empty when the tick before S had the
+        // member's own input.
+        uint32_t own_path_first = 0;
+        std::vector<session::own_place> own_path;   // <= session::kMaxOwnPath
 
         // The wire (protocol 34): the body as one zstd frame.
         uint8_t ref_kind = session::RESYNC_REF_NONE;
@@ -192,6 +202,12 @@ namespace bmmo {
                 raw.write(reinterpret_cast<const char*>(&trafo_ledger[i].life), sizeof(trafo_ledger[i].life));
             for (uint16_t i = 0; i < ledger_count; ++i)
                 raw.write(reinterpret_cast<const char*>(&trafo_ledger[i].join_order), sizeof(trafo_ledger[i].join_order));
+            // The own path (protocol 44).
+            const uint16_t path_count = static_cast<uint16_t>(std::min<size_t>(own_path.size(), session::kMaxOwnPath));
+            raw.write(reinterpret_cast<const char*>(&own_path_first), sizeof(own_path_first));
+            raw.write(reinterpret_cast<const char*>(&path_count), sizeof(path_count));
+            for (uint16_t i = 0; i < path_count; ++i)
+                raw.write(reinterpret_cast<const char*>(&own_path[i]), sizeof(session::own_place));
         }
 
         bool read_body(std::stringstream& raw, std::streamoff end) {
@@ -269,6 +285,14 @@ namespace bmmo {
             // The entries' join orders (protocol 39).
             for (auto& e: trafo_ledger)
                 if (!message_utils::read_variable(raw, &e.join_order)) return false;
+            // The own path (protocol 44).
+            uint16_t path_count = 0;
+            if (!message_utils::read_variable(raw, &own_path_first) || !message_utils::read_variable(raw, &path_count)
+                || path_count > session::kMaxOwnPath)
+                return false;
+            own_path.resize(path_count);
+            for (auto& place: own_path)
+                if (!raw.read(reinterpret_cast<char*>(&place), sizeof(session::own_place))) return false;
             return true;
         }
 

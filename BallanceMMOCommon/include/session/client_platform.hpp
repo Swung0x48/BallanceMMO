@@ -929,6 +929,13 @@ namespace bmmo::session {
         // (pre_step) and in every replayed tick (before_replayed_tick).  A
         // host without it leaves the block as the level has it.
         std::function<void(uint32_t tick)> depth_test;
+        // Optional (step GAP, protocol 44): the own ball's place after
+        // `tick`, one of the ticks before a server state's S that the server
+        // stepped with a substitute for this member's input and this world
+        // never stepped - called for each, in tick order, right before that
+        // state's re-step, whose ticks the host's before_replayed_tick then
+        // sees.  For the level's own-ball polls (game/trafo_catchup.hpp).
+        std::function<void(uint32_t tick, const double place[3])> own_place;
         // The reconcile's view and halves (design 4.7, above).
         std::function<trafo_type_view(uint32_t player, uint16_t life, uint8_t type)> trafo_type_set;
         std::function<trafo_reconcile_result(const trafo_reconcile_spec& spec)> trafo_reconcile;
