@@ -46,6 +46,7 @@
 #include <game/sector_activation.hpp>
 #include <game/sector_deactivate_pin.hpp>
 #include <game/depth_test.hpp>
+#include <game/proximity_catchup.hpp>
 #include <game/trafo_catchup.hpp>
 #include <game/unique_part_names.hpp>
 #include <game/hull_template.hpp>
@@ -1988,6 +1989,7 @@ namespace {
             // only the server's world stepped, for the Trafo Manager's poll.
             p.own_place = [this](uint32_t tick, const double place[3]) {
                 trafo_catchup_.sample_place(engine_->context(), tick, place);
+                proximity_catchup_.sample_place(engine_->context(), tick, place);   // step PCU
             };
             p.depth_test = [this](uint32_t tick) {
                 if (!depth_test_.pinned()) return;
@@ -2973,6 +2975,7 @@ namespace {
             if (!depth_test_.restore(engine_->context()))
                 logf("the depth test's Test could not be handed back; its constant stays");
             trafo_catchup_.restore(engine_->context());   // step TSK
+            proximity_catchup_.restore(engine_->context());   // step PCU
             sector_manager_id_ = 0;
             // Step T3: the previous session's sets went at its end; the
             // registry and its level reference start over (a reboot below
@@ -3207,6 +3210,10 @@ namespace {
                         args_.trafo_catchup ? trafo_catchup_.resolve(engine_->context()) : "--no-trafo-catchup";
                 if (trouble.empty()) logf("trafo catch-up: the Trafo Manager's poll found, radius %.2f", trafo_catchup_.radius());
                 else logf("trafo catch-up: off (%s)", trouble.c_str());
+                // Step PCU (game/proximity_catchup.hpp): the same for the
+                // checkpoints' and the extra lives' own-ball polls.
+                proximity_catchup_.restore(engine_->context());
+                if (args_.trafo_catchup) logf("%s", proximity_catchup_.resolve(engine_->context()).c_str());
             }
             {
                 // The chain's own phase cell (game/checkpoint_phase.hpp): its
@@ -4121,9 +4128,11 @@ namespace {
             // Step TSK: a transformer the own ball met inside a re-step, put
             // before this frame's Trafo Manager (game/trafo_catchup.hpp).
             trafo_catchup_.arm(engine_->context(), bmmo::physics::physics_direct(engine_->physics()));
+            proximity_catchup_.arm(engine_->context(), bmmo::physics::physics_direct(engine_->physics()));   // step PCU
             const bool ticked = engine_->tick(error);
             if (const std::string caught = trafo_catchup_.disarm(engine_->context(), core_.next_tick()); !caught.empty())
                 core_.host_note(caught);
+            for (const std::string& caught: proximity_catchup_.disarm(engine_->context(), core_.next_tick())) core_.host_note(caught);
             live_tick_serial_ = 0;
             // Step FIN: the vanilla finish is reported as retail reports it.  Looked up
             // each frame: the All_Gameplay found at boot is not the one the level's
@@ -4135,6 +4144,10 @@ namespace {
                 for (int index = 0; gameplay && index < gameplay->GetLastFrameMessageCount(); ++index) {
                     const char* name = context->GetMessageManager()->GetMessageTypeName(
                             gameplay->GetLastFrameMessage(index)->GetMsgType());
+                    // Step PCU: the pickups, for the legs (the level's own messages; 32 lines a run).
+                    if (name && (std::strcmp(name, "Life_Up") == 0 || std::strcmp(name, "Extrapoint") == 0)
+                            && pickup_logs_++ < 32)
+                        logf("level message %s in the frame of tick %u", name, core_.next_tick());
                     if (!name || std::strcmp(name, "Level_Finish") != 0) continue;
                     bmmo::level_finish_v2_msg finish{};
                     std::memset(&finish.content, 0, sizeof(finish.content));   // its padding too: it goes out raw
@@ -4983,6 +4996,7 @@ namespace {
             w.before_replayed_tick = [this](uint32_t tick) {
                 // Step TSK: the pose this tick's live frame would have polled.
                 trafo_catchup_.sample(engine_->context(), bmmo::physics::physics_direct(engine_->physics()), tick);
+                proximity_catchup_.sample(engine_->context(), bmmo::physics::physics_direct(engine_->physics()), tick);
                 if (!args_.trace_body.empty() && tick >= args_.trace_from && tick <= args_.trace_until)
                     logf("body %s before replayed tick %u: %s", args_.trace_body.c_str(), tick,
                          describe_traced_body(engine_->physics()).c_str());
@@ -5456,6 +5470,8 @@ namespace {
         std::vector<bmmo::game::deactivate_pin> deactivate_pins_;   // N2's pins (game/sector_deactivate_pin.hpp)
         bmmo::game::depth_test_rule depth_test_;             // FULL step PRX: Gameplay_Ingame/DepthTest as a rule (game/depth_test.hpp)
         bmmo::game::trafo_catchup trafo_catchup_;            // step TSK: the Trafo Manager's poll for re-stepped poses (game/trafo_catchup.hpp)
+        uint32_t pickup_logs_ = 0;                           // step PCU: Life_Up / Extrapoint lines printed
+        bmmo::game::proximity_catchup proximity_catchup_;    // step PCU: the checkpoints' and extra lives' polls (game/proximity_catchup.hpp)
         bmmo::game::sector_cell_split chain_cell_split_;     // the chain's own [0][1] (game/sector_cell_split.hpp, step B2SX)
         bmmo::game::tutorial_exit tutorial_exit_;            // step RK3: the Level 1 tutorial's exit event (found at the anchor)
         bmmo::game::tutorial_factor_hold tutorial_hold_;     // step RK3H: its frame-9 write held (made at the anchor)

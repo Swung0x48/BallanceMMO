@@ -62,6 +62,7 @@
 #include <game/array_reads.hpp>
 #include <game/checkpoint_phase.hpp>
 #include <game/depth_test.hpp>
+#include <game/proximity_catchup.hpp>
 #include <game/trafo_catchup.hpp>
 #include <game/unique_part_names.hpp>
 #include <game/force_block_alias.hpp>
@@ -145,6 +146,9 @@ namespace {
     // stalled).  Found at the core session's anchor, put back at its end.
     // File scope: BallanceMMOClient keeps its layout.
     bmmo::game::trafo_catchup core_trafo_catchup;
+    // Step PCU (game/proximity_catchup.hpp): the same for the checkpoints'
+    // and the extra lives' own-ball polls.  File scope, as above.
+    bmmo::game::proximity_catchup core_proximity_catchup;
     // FULL step RT2 (sector-placement-design 7.5 run 5's trace line): the
     // manager state the union's live pass reads, logged as "sector manager:
     // tick T active|idle" for the first frames from an anchor (a late
@@ -3917,6 +3921,8 @@ void BallanceMMOClient::core_host_anchor() {
                           core_trafo_catchup.radius());
         else
             logger_->Warn("Physics session: trafo catch-up: off (%s)", trouble.c_str());
+        core_proximity_catchup.restore(m_bml->GetCKContext());   // step PCU
+        logger_->Info("Physics session: %s", core_proximity_catchup.resolve(m_bml->GetCKContext()).c_str());
     }
     // The level file's counters (HU1 (b), FULL step LGM: the shared restore
     // the server's world and the headless client call, on this host's own
@@ -4418,6 +4424,8 @@ void BallanceMMOClient::core_host_frame() {
         // inside a re-step (armed at the previous frame's end, below).
         if (const std::string caught = core_trafo_catchup.disarm(m_bml->GetCKContext(), core.next_tick()); !caught.empty())
             core.host_note(caught);
+        for (const std::string& caught: core_proximity_catchup.disarm(m_bml->GetCKContext(), core.next_tick()))
+            core.host_note(caught);   // step PCU
         // The tick driver restarted its schedule (a pause, a long stall): our
         // tick numbers no longer line up with the server's.
         if (core.assigned() && fixed_tick_.rebases() != host.last_rebases) {
@@ -4508,8 +4516,10 @@ void BallanceMMOClient::core_host_frame() {
     // Step TSK: every rewind and re-step of the frame has run; a transformer
     // the own ball met inside one is put before the next frame's Trafo
     // Manager (game/trafo_catchup.hpp).
-    if (core_session_running())
+    if (core_session_running()) {
         core_trafo_catchup.arm(m_bml->GetCKContext(), static_cast<const bmmo::physics::physics_view*>(&physics_view_));
+        core_proximity_catchup.arm(m_bml->GetCKContext(), static_cast<const bmmo::physics::physics_view*>(&physics_view_));
+    }
     // FULL step R6B (BEAMF-S (b)): a frame that made an own body through the
     // bridge (a live beam, a rewind's remake, settle_own_due, a resync's
     // remake - the drain and pre_step above, every replay finished) re-arms
@@ -4644,6 +4654,11 @@ void BallanceMMOClient::core_host_end_local(const std::string& reason, bool leve
                       static_cast<unsigned long long>(core_trafo_catchup.caught()),
                       static_cast<unsigned long long>(core_trafo_catchup.dropped()));
     core_trafo_catchup.restore(m_bml->GetCKContext());
+    if (core_proximity_catchup.caught() || core_proximity_catchup.dropped())   // step PCU
+        logger_->Info("Physics session: proximity catch-up: %llu poll(s) caught up, %llu given up this session",
+                      static_cast<unsigned long long>(core_proximity_catchup.caught()),
+                      static_cast<unsigned long long>(core_proximity_catchup.dropped()));
+    core_proximity_catchup.restore(m_bml->GetCKContext());
     physics_view_.set_clock_guard(false, 0.001f, 0, 0, error);
     const uint32_t session = host.session;
     logger_->Info("Physics session: record sources (R2): %llu frame(s) whose NAV_ACTIVE (the leaves) differs from the BML "
@@ -5304,6 +5319,7 @@ bmmo::session::session_platform BallanceMMOClient::core_host_platform() {
     // server's world stepped, for the Trafo Manager's poll.
     p.own_place = [this](uint32_t tick, const double place[3]) {
         core_trafo_catchup.sample_place(m_bml->GetCKContext(), tick, place);
+        core_proximity_catchup.sample_place(m_bml->GetCKContext(), tick, place);   // step PCU
     };
     p.depth_test = [this](uint32_t tick) {
         if (!core_depth_test.pinned()) return;
@@ -5771,6 +5787,8 @@ bmmo::session::session_platform BallanceMMOClient::core_host_platform() {
         w.before_replayed_tick = [this](uint32_t tick) {
             core_trafo_catchup.sample(m_bml->GetCKContext(), static_cast<const bmmo::physics::physics_view*>(&physics_view_),
                                       tick);
+            core_proximity_catchup.sample(m_bml->GetCKContext(),
+                                          static_cast<const bmmo::physics::physics_view*>(&physics_view_), tick);
             if (!diag_trace_entities().empty())
                 logger_->Info("Physics session: %s", diag_entity_line(m_bml->GetCKContext(), "replay", tick).c_str());
         };

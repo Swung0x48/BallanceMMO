@@ -5532,3 +5532,60 @@ path: the level's other own-ball polls that only live frames run - the checkpoin
 Ball_Pos_Frame), the extra lives (4.5) and the extra points (TT Extra, 3). The level end needs nothing (the airship
 zone is the engine's and read in replayed ticks, and the ball is per-world inside it); a fall through a thin depth
 cube inside unseen ticks is the same class and not planned.
+
+## Built (the checkpoints', extra lives' and extra points' polls for unseen places, step PCU, 2026-12-18)
+
+**Why.** The user's decision of 2026-12-17 on step GAP: the level's other own-ball polls go the way the
+transformer's did. A checkpoint and an extra life are taken by a `TT Scaleable Proximity` block of their own script
+(ObjectA = `Ball_Pos_Frame`, the frame at the active ball's centre; ObjectB the flame or the extra; Distance 6.5 or
+4.5; its In Range output starts the script's one run - "Checkpoint reached", "Life_Up"), an extra point by a
+`TT Extra` block (Ball = `Ball_Pos_Frame`, Activationdistance 3: idle, it compares the ball's distance to its
+target and, inside, sends its small balls after the ball). Those scripts are outside the replay's selection, so the
+blocks poll on live frames only: a ball the server's world drove through the range while its client stalled, or a
+re-step carried through it, left the checkpoint untaken - and with it every later one, the checkpoints arm in
+sequence -, the life and the points uncollected. The level end needs nothing: the airship zone is the engine's,
+read in replayed ticks too, and the ball is per-world inside it.
+
+**Client** (`game/proximity_catchup.hpp`, both hosts, beside `trafo_catchup`). `resolve()` at the anchor lists the
+proximity blocks whose ObjectA is `Ball_Pos_Frame` with a Distance of at most 10 in scripts of `PC_*` and
+`P_Extra_Life*` owners (the wider blocks of the same scripts, 60 and 70, are states, not passages), and the
+`TT Extra` blocks of `P_Extra_Point*` owners. `sample()` before every replayed tick and `sample_place()` for every
+place of a resync state's own path run each block's own test on the ball's place (a proximity's Check Axis axes
+against ObjectB, an extra's against its target; only a running script's block, an extra only while idle); a block
+in range is kept, silently, one hit a block. Before each live frame's scripts `arm()` looks again: while the ball
+is inside a kept block's range the block has it and nothing is touched; once outside, the block's ball input reads
+the block's own end for that frame (ObjectB's source; an extra's Centerobject), so the block itself measures inside
+when it polls and the level's script runs from there; `disarm()` puts the input back and gives the one line when
+the block polled (a proximity's Current Distance below its Distance, an extra no longer idle), a NOTE through
+`host_note`. A hit ends when the block polled, when its script is no longer running, or after 132 armed frames
+(a far checkpoint's outer block starts the inner one only at its own poll, at most every 100 frames, and the inner
+one polls at most every 15). No CK object is made; no wire, protocol, server, engine or reference change. The
+headless client logs the level's `Life_Up` and `Extrapoint` messages for the legs.
+
+**Evidence.** The PCU leg (`.local-tools/work/PCU/pcu_leg.sh`, one headless client on the arena, snapshots off, a
+stall of 1000 ms across the poll; nine arms, run pcul1). Checkpoint (the lane drive; the first one at x 220 is taken
+at tick 817 unstalled; the stall at 770): catch-ups off - no checkpoint at all for the rest of the run (no
+resetpoint line, no sector 2 or 3); on - `the own ball was 6.244 from PC_TwoFlames_MF (range 6.5) after the server's
+tick 815 ...; polled in the frame of tick 852`, the resetpoint at 220 at 853 with the ball 11.8 m past it, sector 2
+at 863, the next two checkpoints as usual. Extra point (beamed 30 m short, activated at 536 unstalled; the stall at
+490): off - no Extrapoint message; on - `2.987 from P_Extra_Point_MF (range 3.0) after the server's tick 535`,
+activated in the frame of 573, all seven Extrapoint messages by 706. Extra life (Life_Up at 532 unstalled): off -
+none; on - `4.335 from P_Extra_Life_MF (range 4.5) after the server's tick 531`, polled in the frame of 579, Life_Up
+at 579. With no stall and a forced rewind 8 deep every 2 ticks each poll is at its unstalled tick with no catch-up
+line. The server journal replays exactly in all nine.
+Retail (`.local-tools/work/PCU/retail_pcu.py`, the arena, the lane drive's key record, `session stall 1000` to copy
+1; `scripts/retail/pcur1`): stalled at 770, the state of tick 836 carries the path over 771-836, `the own ball was
+6.190 from PC_TwoFlames_MF (range 6.5) after the server's tick 815 ...; polled in the frame of tick 846`, sector 2
+stamped for 857 and applied.
+
+**What the first gate found.** The first build sampled every block of a running script, and the s24 references
+gained `given up` notes (gate pcug1: 12 journals different): after a checkpoint is taken its script goes on running
+with its 6.5 block off for good, and a later rewind re-stepped the ball inside that range. A block is now sampled
+only while it can still take the ball: running itself, or not yet started while another poll of its script runs,
+and never once its last poll had the ball in range (the block's own state, local 0). The leg fails on any `given
+up` line.
+
+**Not exercised:** a far checkpoint whose inner block the outer one has not started yet (the 132-frame wait), a
+checkpoint or pickup crossed only inside a re-step (the legs' crossings are in the state's path), two polls in one
+path, the last checkpoint and the level's other `PC_*` objects, retail's extra point and extra life. A fall
+through a thin depth cube inside unseen ticks is the same class and not built.
