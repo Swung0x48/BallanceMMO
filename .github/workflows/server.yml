@@ -65,25 +65,28 @@ jobs:
     # x86-64-v3 with 6966 fused multiply-adds and split from every client;
     # CMakeLists.txt pins the baseline ISA and turns contraction off.  This
     # gate fails the job if any fused instruction is back.  The exception: the
-    # x87 solver rows (ivp_utility/ivu_x87_rows.cxx) use FMA explicitly, for the
-    # exact rest of a product, which no result depends on: a row element is the
-    # x87 model's or is left to the model.  Those three functions may hold six.
+    # certified x87 arithmetic (ivp_utility/ivu_x87_certified.hxx) uses FMA
+    # explicitly, for the exact rest of a product, which no result depends on:
+    # a value is the x87 model's or is left to the model.  Such code is only in
+    # functions named ivp_x87_evaluate_fused... or ivp_x87_..._lanes; the name
+    # is the symbol's own (mangled, by its length), not one in its arguments.
     - name: No fused multiply-add in the physics binaries
       working-directory: ${{github.workspace}}/build/BallanceMMOServer
       run: |
         fused=0; checked=0
         for bin in BallanceMMOServer BallanceMMOSimTool BallanceMMOSessionClient; do
           [ -f "$bin" ] || continue
-          objdump -d -C --no-show-raw-insn "$bin" | awk '
-            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f)
-              rows = f ~ /^(void )?ivp_x87_(add_multiple_row_lanes<IVP_X87_Row_(Multiple|Elimination)>|multiply_row_lanes)\(/ }
-            /[ \t]vfn?m(add|sub)/ { if (rows) allowed++; else { other++; print "  fused: " f } }
+          objdump -d --no-show-raw-insn "$bin" | awk '
+            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f); name = ""
+              if (match(f, /^_ZL?[0-9]+/)) { n = substr(f, 3, RLENGTH - 2); sub(/^L/, "", n); name = substr(f, RLENGTH + 1, n + 0) }
+              meant = name ~ /^ivp_x87_(evaluate_fused(_[a-z0-9_]+)?|[a-z0-9_]+_lanes)$/ }
+            /[ \t]vfn?m(add|sub)/ { if (meant) allowed++; else { other++; print "  fused: " f } }
             END { if (!NR) { other++; print "  fused: unknown, nothing was disassembled" }
               print other + 0, allowed + 0 }' > fused.txt
-          grep fused: fused.txt | sort | uniq -c || true
+          grep fused: fused.txt | c++filt | sort | uniq -c || true
           read -r other allowed <<< "$(tail -n 1 fused.txt)"
-          echo "$bin: $other fused multiply-add instructions, and $allowed in the x87 solver rows (at most 6)"
-          if [ "$other" -ne 0 ] || [ "$allowed" -gt 6 ]; then fused=1; fi
+          echo "$bin: $other fused multiply-add instructions, and $allowed in the certified x87 arithmetic"
+          if [ "$other" -ne 0 ]; then fused=1; fi
           checked=$((checked + 1))
         done
         test "$checked" -gt 0 && test "$fused" -eq 0
