@@ -123,6 +123,10 @@ function(bmmo_add_ballanced_headless BALLANCED_ROOT OUT_TARGET)
     endforeach ()
     set(CKBB_BUILD_MidiManager OFF CACHE BOOL "" FORCE)
     include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PhysicsX87.cmake")
+    # One libx87 for the physics engine and VxMath.
+    if (NOT TARGET libx87::x87)
+        add_subdirectory("${_src}/VxMath/deps/libx87" "${CMAKE_CURRENT_BINARY_DIR}/libx87" EXCLUDE_FROM_ALL)
+    endif ()
     add_subdirectory("${_src}/BuildingBlocks" "${CMAKE_BINARY_DIR}/Ballanced/BuildingBlocks")
 
     # physics_RT constructs IVP objects whose layouts depend on the platform
@@ -133,15 +137,19 @@ function(bmmo_add_ballanced_headless BALLANCED_ROOT OUT_TARGET)
     include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PortableMath.cmake")
     bmmo_apply_portable_math_to_all(physics_RTStatic)
     bmmo_link_portable_math(physics_RTStatic PUBLIC)
-    # x87 builds (BMMO_PHYSICS_X87 SOFT or HARD): the game-side routines the 2002 VxMath.dll, CK2_3D.dll and
-    # TT_Toolbox_RT.dll compute in x87 code run on the IVP x87 model too (VX_X87_GAME, headless engine only; the
+    # x87 builds (BMMO_PHYSICS_X87 SOFT or HARD): the game-side routines the 2002 VxMath.dll, CK2_3D.dll,
+    # TT_Toolbox_RT.dll and TT_Gravity_RT.dll compute in x87 code run on the x87 model too (VX_X87_GAME, headless engine only; the
     # Player.exe client keeps the 2002 DLLs).  The libraries are built in other directories, hence CMP0079.
     cmake_policy(SET CMP0079 NEW)
     if (TARGET ivp_x87_arithmetic AND TARGET VxMathStatic)
-        target_link_libraries(VxMathStatic PRIVATE ivp_x87_arithmetic)
+        # VxMath computes with libx87; the engine tells it the thread's control (vx_x87_context).
+        add_library(vx_x87_context STATIC "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/x87/x87_context.cpp")
+        target_link_libraries(vx_x87_context PRIVATE ivp_x87_arithmetic libx87::x87)
+        target_link_libraries(VxMathStatic PRIVATE libx87::x87 vx_x87_context)
         target_compile_definitions(VxMathStatic PUBLIC VX_X87_GAME=1)
         target_link_libraries(CK2_3DStatic PRIVATE ivp_x87_arithmetic)
         target_link_libraries(TT_Toolbox_RTStatic PRIVATE ivp_x87_arithmetic)
+        target_link_libraries(TT_Gravity_RTStatic PRIVATE ivp_x87_arithmetic)
     endif ()
     if (WIN32 AND TARGET physics_RTStatic)
         target_compile_definitions(physics_RTStatic PRIVATE WIN32 _WINDOWS)
@@ -214,6 +222,7 @@ function(bmmo_add_ballanced_headless BALLANCED_ROOT OUT_TARGET)
         CK2_3DStatic
         CK2Static
         VxMathStatic
+        libx87::x87 # ivu_x87.hxx includes its header
         SDL3::SDL3-static)
     set(${OUT_TARGET} BallanceMMO::BallancedHeadless PARENT_SCOPE)
 endfunction()
