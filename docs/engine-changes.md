@@ -69,9 +69,10 @@ it the header keeps upstream's 64-bit branch.
 
 ## 2. Deterministic quicksort for engine arrays (VxMath) and qhull
 
-Files: `Source/VxMath/include/XDeterministicSort.h` (new),
+Files: `Source/VxMath/include/XSort.h` (new), `XDeterministicSort.h` (the
+earlier name `XDeterministicQSort`, which calls `XSort`),
 `Source/VxMath/include/XArray.h`, `Source/VxMath/include/XSArray.h`
-(`Sort()` calls `XDeterministicQSort` instead of `qsort`).
+(`Sort()` calls `XSort` instead of `qsort`).
 
 `XArray::Sort` / `XSArray::Sort` sorted with the C library's `qsort()`. The
 level builder sorts the physics-object table `PH` by sector ("Sort Rows" in
@@ -83,9 +84,9 @@ physicalized in a different order on Linux, and the whole level (script
 timing, body order, collision order) diverged from the Windows client at
 the first physics frame.
 
-`XDeterministicQSort` reimplements the Microsoft runtime's algorithm
-(median-of-three, cutoff 8 with selection sort, explicit stack, smaller
-partition first) so every platform produces the Microsoft permutation.
+`XSort` takes the same steps as the Microsoft runtime's algorithm
+(median of three, selection sort for 8 elements or fewer) so every platform
+produces the Microsoft permutation.
 It is verified by `scripts/test_det_qsort.cpp`: 300000 random arrays with
 heavy key duplication, identical permutation to the MSVC `qsort` on x64 and
 x86 (2026-09-02). On Windows the replay result is unchanged (2345/2345
