@@ -347,15 +347,15 @@ namespace bmmo::physics {
                       uint32_t behavior_id, std::string& error);
     // The deterministic generator behind the hooked "Random" block
     // (physics/deterministic_random.hpp).  reset_session_clock seeds it too.
-    void random_reset(int32_t seed);
-    int32_t random_get_state();
-    void random_set_state(int32_t state);
-    int32_t random_next();
+    void random_reset(CKIpionManager* physics, int32_t seed);
+    int32_t random_get_state(CKIpionManager* physics);
+    void random_set_state(CKIpionManager* physics, int32_t state);
+    int32_t random_next(CKIpionManager* physics);
     // Routes the Virtools "Random" blocks (GUID 0c622386-1c3054f7) inside the
     // trafo explosion scripts Ball_Explosion_Wood/Paper/Stone through the
     // generator: the block's own arithmetic with random_next() in place of
     // rand() and the Microsoft RAND_MAX.  Only those blocks: every other
-    // Random in the game keeps the C runtime, so a draw that happens on one
+    // Random in the game keeps its own source, so a draw that happens on one
     // side only can never shift the pieces' sequence.  Idempotent; needs the
     // scripts to exist (Balls.nmo loaded); reset_session_clock calls it too.
     // Returns the number of blocks patched by this call, -1 without a context

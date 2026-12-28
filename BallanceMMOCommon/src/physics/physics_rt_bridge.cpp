@@ -470,10 +470,20 @@ namespace {
         return 1;
     }
 
-    void api_random_reset(int32_t seed) { bmmo::physics::random_reset(seed); }
-    int32_t api_random_get_state() { return bmmo::physics::random_get_state(); }
-    void api_random_set_state(int32_t state) { bmmo::physics::random_set_state(state); }
-    int32_t api_random_next() { return bmmo::physics::random_next(); }
+    void api_random_reset(int32_t seed) {
+        if (auto* manager = client_physics()) bmmo::physics::random_reset(manager, seed);
+    }
+    int32_t api_random_get_state() {
+        auto* manager = client_physics();
+        return manager ? bmmo::physics::random_get_state(manager) : 0;
+    }
+    void api_random_set_state(int32_t state) {
+        if (auto* manager = client_physics()) bmmo::physics::random_set_state(manager, state);
+    }
+    int32_t api_random_next() {
+        auto* manager = client_physics();
+        return manager ? bmmo::physics::random_next(manager) : -1;
+    }
 
     int32_t api_install_random_block(void* ck_context) {
         return bmmo::physics::install_random_block(static_cast<CKContext*>(ck_context));

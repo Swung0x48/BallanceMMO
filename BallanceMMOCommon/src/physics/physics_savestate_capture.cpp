@@ -814,7 +814,7 @@ namespace bmmo::physics::savestate {
         out.physics_delta_time = physics->m_PhysicsDeltaTime;
         out.time_factor = physics->m_PhysicsTimeFactor;
         out.ivp_seed = env->get_movement_check_seed();
-        out.random_state = bmmo::physics::random_get_state();
+        out.random_state = bmmo::physics::random_get_state(physics);
         // Format 3 (step SPGH2): the spawn ghost's per-group state, when the
         // rule is on in this world.
         {

@@ -1119,7 +1119,7 @@ namespace bmmo::physics {
         // trafo explosion pieces draw from it, so it starts from the same seed
         // at the same tick on every side - and the hook itself is (re)checked
         // here, the one point every session and every recording passes.
-        random_reset(seed);
+        random_reset(physics, seed);
         install_random_block(physics->m_Context);
         // The pieces themselves start from the file's initial conditions on
         // every side, not from wherever the start-up frames dropped them.
@@ -3143,22 +3143,20 @@ namespace bmmo::physics {
             bool armed_ = false;
         };
 
-        deterministic_random g_random;
         const CKGUID kRandomBlockGuid(0x0c622386, 0x1c3054f7);
         constexpr float kRandomMax = static_cast<float>(deterministic_random::kMax);
-
-        // min + r * (max - min) / RAND_MAX, in the block's own operation order
-        // (a product, then a quotient, then a sum: nothing to contract).
-        float draw(float min, float max) {
-            const float r = static_cast<float>(g_random.next());
-            const float span = max - min;
-            const float scaled = r * span;
-            return min + scaled / kRandomMax;
-        }
 
         // Logics/Behaviors/Random.cpp (Ballanced) with rand() replaced by the
         // deterministic generator and RAND_MAX by the Microsoft runtime's.
         int random_block(const CKBehaviorContext& behcontext) {
+            auto* physics = CKIpionManager::GetManager(behcontext.Context);
+            if (!physics) return CKBR_OWNERERROR;
+            const auto draw = [physics](float min, float max) {
+                const float r = static_cast<float>(random_next(physics));
+                const float span = max - min;
+                const float scaled = r * span;
+                return min + scaled / kRandomMax;
+            };
             CKBehavior* beh = behcontext.Behavior;
             beh->ActivateInput(0, FALSE);
             beh->ActivateOutput(0);
@@ -3193,7 +3191,7 @@ namespace bmmo::physics {
                 if (!pmax) return CKBR_OK;
                 int max = 0;
                 pmax->GetValue(&max);
-                int res = min + g_random.next() * (max - min) / deterministic_random::kMax;
+                int res = min + random_next(physics) * (max - min) / deterministic_random::kMax;
                 pout->SetValue(&res);
                 return CKBR_OK;
             }
@@ -3247,7 +3245,7 @@ namespace bmmo::physics {
                 return CKBR_OK;
             }
             if (guid == CKPGUID_BOOL) {
-                CKBOOL res = g_random.next() & 1;
+                CKBOOL res = random_next(physics) & 1;
                 pout->SetValue(&res);
                 return CKBR_OK;
             }
@@ -3303,10 +3301,19 @@ namespace bmmo::physics {
         return true;
     }
 
-    void random_reset(int32_t seed) { g_random.reset(seed == 0 ? 1 : seed); }
-    int32_t random_get_state() { return static_cast<int32_t>(g_random.state); }
-    void random_set_state(int32_t state) { g_random.state = static_cast<uint32_t>(state); }
-    int32_t random_next() { return g_random.next(); }
+    void random_reset(CKIpionManager* physics, int32_t seed) {
+        random_set_state(physics, seed == 0 ? 1 : seed);
+    }
+
+    int32_t random_get_state(CKIpionManager* physics) { return static_cast<int32_t>(physics->m_BallPieceSeed); }
+    void random_set_state(CKIpionManager* physics, int32_t state) { physics->m_BallPieceSeed = static_cast<uint32_t>(state); }
+
+    int32_t random_next(CKIpionManager* physics) {
+        deterministic_random stream{physics->m_BallPieceSeed};
+        const int32_t value = stream.next();
+        physics->m_BallPieceSeed = stream.state;
+        return value;
+    }
 
     namespace {
         // The scripts whose Random blocks feed physics: the trafo explosions
@@ -3506,7 +3513,7 @@ namespace bmmo::physics {
             if (set_frame && scene) restore_piece_frame(scene, physics, set_frame, nullptr);
             else restore_explosion_pieces(behcontext.Context);
             if (state && frame)
-                if (const auto seed = state->seeds.find(frame); seed != state->seeds.end()) random_reset(seed->second);
+                if (const auto seed = state->seeds.find(frame); seed != state->seeds.end()) random_reset(physics, seed->second);
             return g_set_position_original ? g_set_position_original(behcontext) : CKBR_OK;
         }
 

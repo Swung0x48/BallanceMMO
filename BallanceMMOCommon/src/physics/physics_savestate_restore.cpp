@@ -699,7 +699,7 @@ namespace bmmo::physics::savestate {
             }
             physics_->m_PhysicsDeltaTime = physics_->m_DeltaTime * physics_->m_PhysicsTimeFactor;
             env.set_movement_check_seed(world_.ivp_seed);
-            bmmo::physics::random_set_state(world_.random_state);
+            bmmo::physics::random_set_state(physics_, world_.random_state);
             // Format 3 (step SPGH2): the spawn ghost's per-group state, before
             // anything below rechecks a body (the pair filter reads it).  A
             // blob without it (the rule off where it was captured, format 2)
