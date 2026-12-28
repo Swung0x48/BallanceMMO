@@ -51,8 +51,6 @@
 #include <unordered_map>
 #include <vector>
 
-int ivp_srand_read();
-
 #if defined(_WIN32)
 #include <float.h>
 #include <xmmintrin.h>
@@ -394,7 +392,7 @@ namespace bmmo::physics {
         env.time_of_next_psi = environment->get_next_PSI_time().get_seconds();
         env.time_of_last_psi = environment->get_old_time_of_last_PSI().get_seconds();
         env.next_movement_check = bmmo::physics::ivp_access::next_movement_check(*environment);
-        env.ivp_seed = ivp_srand_read();
+        env.ivp_seed = environment->get_movement_check_seed();
         env.delta_time_ms = physics->m_DeltaTime;
         env.physics_delta_time = physics->m_PhysicsDeltaTime;
         uint64_t core_sum = 0, pose_sum = 0;
@@ -1085,6 +1083,14 @@ namespace bmmo::physics {
         return true;
     }
 
+    int movement_seed(CKIpionManager* physics) {
+        return physics->GetEnvironment()->get_movement_check_seed();
+    }
+
+    void set_movement_seed(CKIpionManager* physics, int seed) {
+        physics->GetEnvironment()->set_movement_check_seed(seed == 0 ? 1 : seed);
+    }
+
     bool reset_session_clock(CKIpionManager* physics, int seed, std::string& error) {
         error.clear();
         IVP_Environment* environment = physics ? physics->GetEnvironment() : nullptr;
@@ -1109,7 +1115,7 @@ namespace bmmo::physics {
         physics->m_PhysicsTimeFactor = 0.001f;
         physics->m_DeltaTime = bmmo::session::TICK_DELTA_MS;
         physics->m_PhysicsDeltaTime = bmmo::session::TICK_DELTA_MS * physics->m_PhysicsTimeFactor;
-        ivp_srand(seed == 0 ? 1 : seed);
+        set_movement_seed(physics, seed);
         // The generator behind the hooked Random blocks (design 9.10): the
         // trafo explosion pieces draw from it, so it starts from the same seed
         // at the same tick on every side - and the hook itself is (re)checked
