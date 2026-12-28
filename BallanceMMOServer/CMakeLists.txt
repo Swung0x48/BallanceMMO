@@ -155,6 +155,12 @@ if (BMMO_BUILD_SIM)
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/include/config"
             "${BMMO_PLAYER_SRC_DIR}" "${BMMO_PLAYER_GENERATED_DIR}")
     target_link_libraries(BallanceMMOSim PUBLIC ${BMMO_HEADLESS_TARGET} bmmo_zstd)
+    # The block kernels (--kernels): reCK2's src/blocks, exported into reck2/ by build_engine.py, over the building
+    # blocks' sources of this tree.
+    include(${CMAKE_CURRENT_LIST_DIR}/../reck2/src/blocks/CMakeLists.txt)
+    reck2_add_block_kernels(${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks
+            ${CMAKE_CURRENT_LIST_DIR}/../reck2/src/blocks/sources.txt IN_TABLE)
+    target_link_libraries(BallanceMMOSim PUBLIC reck2_block_kernels)
     # The bridge (physics_state.cpp, and the savestate's three translation
     # units physics_savestate_*.cpp) reads IVP classes whose layout the macro
     # changes - engine change #5 adds the per-unit movement-check countdown to
