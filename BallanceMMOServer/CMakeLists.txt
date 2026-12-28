@@ -127,7 +127,9 @@ if (BMMO_BUILD_SIM)
     set(PLAYER_SCREEN_WIDTH 1024)
     set(PLAYER_SCREEN_HEIGHT 768)
     set(PLAYER_SCREEN_BPP 32)
-    configure_file("${BMMO_PLAYER_SRC_DIR}/config.h.in" "${BMMO_PLAYER_GENERATED_DIR}/config.h" @ONLY)
+    set(_player_default_rasterizer null)
+    set(_player_choices null)
+    configure_file("${BMMO_PLAYER_SRC_DIR}/config.h.in" "${BMMO_PLAYER_GENERATED_DIR}/PlayerBuildConfig.h" @ONLY)
     add_library(BallanceMMOSim STATIC
             sim/headless_engine.cpp sim/headless_engine.hpp
             sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
@@ -160,6 +162,9 @@ if (BMMO_BUILD_SIM)
         target_compile_definitions(BallanceMMOSim PRIVATE IVP_PORTABLE_BMMO)
     endif ()
     target_compile_features(BallanceMMOSim PUBLIC cxx_std_20)
+    # What the Player's newer sources need besides: two files, and the interface manager by its folder.
+    target_sources(BallanceMMOSim PRIVATE "${BMMO_PLAYER_SRC_DIR}/CmdlineParser.cpp" "${BMMO_PLAYER_SRC_DIR}/PlayerOptions.cpp")
+    target_include_directories(BallanceMMOSim PRIVATE "${BMMO_PLAYER_SRC_DIR}/../../BuildingBlocks")
     # The world's resync state (step A3) uses the session core's rules and
     # host support, whose message headers carry GameNetworkingSockets'
     # typedefs: headers only, the library links no transport.
