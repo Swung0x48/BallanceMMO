@@ -1,6 +1,7 @@
 #include <physics/physics_state.hpp>
 
 #include "CKAll.h"
+#include "CKNewObjects.h"
 
 #include "CKIpionManager.h"
 #include "PhysicsCallback.h"
@@ -3592,19 +3593,18 @@ namespace bmmo::physics {
         return restored;
     }
 
-    int install_random_block(CKContext* context) {
+    int install_random_block(CKContext* context, CKNewObjects* scripts) {
         if (!context) return -1;
         if (!CKGetPrototypeFromGuid(kRandomBlockGuid)) return -1;   // Logics is not registered
         int patched = 0;
-        const int count = context->GetObjectsCountByClassID(CKCID_BEHAVIOR);
-        CK_ID* ids = context->GetObjectsListByClassID(CKCID_BEHAVIOR);
-        for (int i = 0; i < count; ++i) {
-            CKBehavior* behavior = CKBehavior::Cast(context->GetObject(ids[i]));
-            if (!behavior || behavior->GetParent() || !behavior->GetName()) continue;
+        CKNewObjects all(CKCID_BEHAVIOR);
+        (scripts ? *scripts : all).Each(context, [&patched](CKObject* object) {
+            CKBehavior* behavior = CKBehavior::Cast(object);
+            if (!behavior || behavior->GetParent() || !behavior->GetName()) return;
             for (const char* script: kExplosionScripts)
                 if (std::strcmp(behavior->GetName(), script) == 0)
                     patched += patch_random_blocks(behavior) + patch_explosion_placement(behavior);
-        }
+        });
         return patched;
     }
 

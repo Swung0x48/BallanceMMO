@@ -69,6 +69,11 @@ namespace bmmo::sim {
                 return CKMANAGER_FUNC_PreProcess | CKMANAGER_FUNC_PostProcess;
             }
             CKERROR PreProcess() override {
+                // Nearly always no key has changed, and then none is toggled.
+                if (std::memcmp(keys_, previous_, sizeof(keys_)) == 0) {
+                    std::memset(toggled_, 0, sizeof(toggled_));
+                    return CK_OK;
+                }
                 for (int key = 0; key < 256; ++key) {
                     toggled_[key] = (keys_[key] & KS_PRESSED) && !(previous_[key] & KS_PRESSED);
                     previous_[key] = keys_[key];
@@ -77,7 +82,7 @@ namespace bmmo::sim {
             }
             CKERROR PostProcess() override {
                 for (auto& key: keys_)
-                    if (key == KS_RELEASED) key = KS_IDLE;
+                    key = key == KS_RELEASED ? KS_IDLE : key;
                 return CK_OK;
             }
 

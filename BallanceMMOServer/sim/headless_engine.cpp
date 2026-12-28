@@ -205,6 +205,9 @@ namespace bmmo::sim {
         // Paths: mirror the Player (composition directory for data, plus the
         // conventional Textures and Sounds folders).
         CKPathManager* paths = context->GetPathManager();
+#ifdef __ANDROID__
+        paths->SetProjectRoots(root.string().c_str(), root.string().c_str());
+#endif
         add_path(paths, DATA_PATH_IDX, root);
         add_path(paths, DATA_PATH_IDX, root / "3D Entities");
         add_path(paths, BITMAP_PATH_IDX, root / "Textures");
@@ -227,7 +230,7 @@ namespace bmmo::sim {
 
     headless_engine::~headless_engine() {
         if (context_) {
-            context_->Reset();
+            // No Reset before: that puts the level back to its start, for a next Play. ClearAll destroys every object.
             context_->ClearAll();
             if (render_) {
                 if (auto* render_manager = context_->GetRenderManager())

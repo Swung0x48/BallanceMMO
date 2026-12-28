@@ -66,6 +66,12 @@ namespace bmmo::sim {
             }
         }
 #if defined(_WIN32)
+        // Asked for by a crash and not before: it loads dbghelp.dll and reads what the process has loaded.
+        void prepare_symbols() {
+            SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+            SymInitialize(GetCurrentProcess(), nullptr, TRUE);
+        }
+
         void print_frame(HANDLE process, DWORD64 address, int index) {
             alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 512] = {};
             auto* symbol = reinterpret_cast<SYMBOL_INFO*>(buffer);
@@ -92,6 +98,7 @@ namespace bmmo::sim {
         }
 
         void print_backtrace_from_context(CONTEXT* context) {
+            prepare_symbols();
             HANDLE process = GetCurrentProcess();
             HANDLE thread = GetCurrentThread();
             STACKFRAME64 frame = {};
@@ -126,6 +133,7 @@ namespace bmmo::sim {
         void print_backtrace_here() {
             void* frames[64];
             const USHORT count = CaptureStackBackTrace(0, 64, frames, nullptr);
+            prepare_symbols();
             HANDLE process = GetCurrentProcess();
             for (USHORT i = 0; i < count; ++i)
                 print_frame(process, reinterpret_cast<DWORD64>(frames[i]), i);
@@ -254,8 +262,6 @@ namespace bmmo::sim {
 
     void install_crash_reporter() {
 #if defined(_WIN32)
-        SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
-        SymInitialize(GetCurrentProcess(), nullptr, TRUE);
         SetUnhandledExceptionFilter(on_unhandled_exception);
         // Assertion failures and abort() would otherwise open a dialog box or
         // silently exit with code 3.
