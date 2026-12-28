@@ -132,6 +132,7 @@ if (BMMO_BUILD_SIM)
     configure_file("${BMMO_PLAYER_SRC_DIR}/config.h.in" "${BMMO_PLAYER_GENERATED_DIR}/PlayerBuildConfig.h" @ONLY)
     add_library(BallanceMMOSim STATIC
             sim/headless_engine.cpp sim/headless_engine.hpp
+            sim/unwatched_blocks.cpp sim/unwatched_blocks.h
             sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
             sim/studio_rand.cpp sim/studio_rand.h
             sim/null_managers.cpp sim/null_managers.hpp
@@ -179,7 +180,8 @@ if (BMMO_BUILD_SIM)
     # UCRT's, so the stream is unchanged). The libraries are made in other directories, hence the TARGET checks.
     target_include_directories(BallanceMMOSim PRIVATE
             "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/RenderEngine/include"
-            "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_Toolbox_RT")
+            "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_Toolbox_RT"
+            "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_ParticleSystems_RT")
     foreach (_bts_target IN ITEMS CK2Static ParameterOperationsStatic 3DTransStatic BuildingBlocksAddons1Static
             CamerasStatic CharactersStatic CollisionStatic ControllersStatic GridsStatic InterfaceStatic LightsStatic
             LogicsStatic MaterialsStatic MeshModifiersStatic NarrativesStatic SoundsStatic VisualsStatic
