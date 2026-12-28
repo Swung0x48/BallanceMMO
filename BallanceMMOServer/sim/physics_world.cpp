@@ -230,7 +230,6 @@ namespace bmmo::sim {
         anchor_hash_ = hash.pose;
         anchor_surfaces_ = hash.surfaces;
         tick_ = 0;
-        random_cursor_ = bmmo::physics::random_get_state();
 
         navigation_ = bmmo::game::read_navigation_graph(context);
         if (!navigation_.valid()) {
@@ -1065,7 +1064,6 @@ namespace bmmo::sim {
     }
 
     bool physics_world::tick(std::string& error) {
-        bmmo::physics::random_set_state(random_cursor_);
         CKContext* context = engine_->context();
         // The Key Event bindings and force values are outputs of
         // Gameplay_Refresh, which runs a few frames after the anchor: re-read
@@ -1212,7 +1210,6 @@ namespace bmmo::sim {
             }
         }
         ++tick_;
-        random_cursor_ = bmmo::physics::random_get_state();
         if (options_.trace) {
             bmmo::physics::world_hash h;
             std::string ignored;
@@ -1277,7 +1274,7 @@ namespace bmmo::sim {
         step_state state;
         state.tick = tick_;
         state.rng_cursor = bmmo::physics::movement_seed(physics());
-        state.random_cursor = random_cursor_;
+        state.random_cursor = bmmo::physics::random_get_state(physics());
         state.callback_pending = callback_pending_;
         state.sectors = sectors_;
         proximity_.capture(state.proximity_hold);   // step G2
@@ -1287,7 +1284,7 @@ namespace bmmo::sim {
     void physics_world::restore_step_state(const step_state& state) {
         tick_ = state.tick;
         bmmo::physics::set_movement_seed(physics(), state.rng_cursor);
-        random_cursor_ = state.random_cursor;
+        bmmo::physics::random_set_state(physics(), state.random_cursor);
         callback_pending_ = state.callback_pending;
         sectors_ = state.sectors;
         // Step G2: the restored tick has not been placed for (tick() places

@@ -231,16 +231,10 @@ namespace bmmo::sim {
         // journal all take their first tick from tick_index().
         void set_tick_index(uint32_t tick) { tick_ = tick; }
 
-        // The world's own counters that a re-step reads and the IVP savestate
-        // (physics/physics_savestate.hpp) does not carry: the blob holds the
-        // environment, the manager's floats, the RNG cursors as the
-        // generators have them and the entity matrices, but tick() starts
-        // with random_set_state(random_cursor_) - so a
-        // whole-frame re-step after a restore would put the LIVE world's
-        // cursors back over the restored ones - and update_sectors() runs the
-        // sector union (pacer included) against tick_.  The pending flag of
-        // the per-tick PreSimulate callback rides along: at a tick boundary it
-        // is false (the frame's Simulate consumed the callback).
+        // A diagnostic re-step can restore the two generators without a
+        // physics blob. Both cursors refer directly to this world. The blob
+        // itself carries them too, but not the tick index or sector union.
+        // A completed frame has consumed its PreSimulate callback.
         //
         // Test and diagnostics only (BallanceMMOSimTool --savestate-check
         // records one per tick of its straight pass and puts the anchor's
@@ -644,7 +638,6 @@ namespace bmmo::sim {
         bmmo::game::sector_placement placement_;
         uint64_t anchor_placement_ = 0;
         void* filter_environment_ = nullptr;
-        int random_cursor_ = 0;   // bmmo::physics::random_* state, saved/restored around tick()
         int exact_log_ticks_ = 0;   // debug: exact core dumps after a Physicalize event
         int rng_last_seed_ = 0, rng_last_cores_ = -1;   // debug: rng / awake-body change log
         float rng_last_pdelta_ = -1.0f;                  // debug: physics pause/resume detection

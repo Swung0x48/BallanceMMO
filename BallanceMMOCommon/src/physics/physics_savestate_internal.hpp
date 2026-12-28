@@ -376,7 +376,7 @@ namespace bmmo::physics::savestate {
         // the manager (physics_RT side)
         float delta_time_ms = 0.0f, physics_delta_time = 0.0f, time_factor = 0.0f;
         int32_t ivp_seed = 0;             // movement check seed
-        int32_t random_state = 0;         // bmmo::physics::random_get_state()
+        int32_t random_state = 0;         // ball piece generator
         std::vector<int32_t> movable_objects;      // CKIpionManager::m_MovableObjects as objects[], in order (duplicates kept)
         std::vector<callback_record> callbacks;    // the PreSimulate queue, slot by slot in vector order
         // tables

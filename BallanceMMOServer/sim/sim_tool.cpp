@@ -5089,7 +5089,7 @@ namespace {
                     // the RNG cursors as the replay left them.
                     auto counters = straight[static_cast<size_t>(e)].counters;
                     counters.rng_cursor = bmmo::physics::movement_seed(world->physics());
-                    counters.random_cursor = bmmo::physics::random_get_state();
+                    counters.random_cursor = bmmo::physics::random_get_state(world->physics());
                     world->restore_step_state(counters);
                 }
                 for (int k = 1; failure.empty() && k <= follow; ++k) {
@@ -6330,7 +6330,6 @@ namespace {
         // The world's counters: tick S done, the RNG as the blob left it.
         auto counters = world.capture_step_state();
         counters.tick = S + 1;
-        counters.random_cursor = bmmo::physics::random_get_state();
         counters.callback_pending = false;
         counters.sectors.restore(server_union);
         world.restore_step_state(counters);
@@ -9311,7 +9310,6 @@ namespace {
                 // The world's counters as the replay left the engine: its
                 // union, its RNG cursors.
                 auto st = world->capture_step_state();
-                st.random_cursor = bmmo::physics::random_get_state();
                 st.sectors.reset();
                 st.sectors.restore(u);
                 world->restore_step_state(st);
