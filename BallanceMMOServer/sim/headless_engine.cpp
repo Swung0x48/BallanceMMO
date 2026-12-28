@@ -227,7 +227,7 @@ namespace bmmo::sim {
 
     headless_engine::~headless_engine() {
         if (context_) {
-            context_->Reset();
+            // No Reset before: that puts the level back to its start, for a next Play. ClearAll destroys every object.
             context_->ClearAll();
             if (render_) {
                 if (auto* render_manager = context_->GetRenderManager())
