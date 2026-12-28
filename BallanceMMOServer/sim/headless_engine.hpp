@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 
+#include <ivu_x87.hxx>
 #include <entity/session.hpp>
 #include <game/menu_driver.hpp>
 
@@ -48,6 +49,22 @@ namespace bmmo::sim {
         ~headless_engine();
         headless_engine(const headless_engine&) = delete;
         headless_engine& operator=(const headless_engine&) = delete;
+
+        // Hold a turn around a batch of calls, including direct calls through context()
+        // or physics(). Scopes on the same engine nest. Finish the turn before destroying
+        // the engine or handing it to another thread. Worlds must never overlap.
+        class turn {
+        public:
+            explicit turn(headless_engine& engine);
+            ~turn();
+            turn(const turn&) = delete;
+            turn& operator=(const turn&) = delete;
+        private:
+            headless_engine* owner_ = nullptr;
+            IVP_X87_Control previous_{};
+            bool had_selection_ = false;
+        };
+        [[nodiscard]] turn enter() { return turn(*this); }
 
         // Loads the composition (base.cmo) the same way BallancePlayer does and
         // starts playing.  The retail Default Level script then boots the menu.
@@ -81,7 +98,7 @@ namespace bmmo::sim {
         // FALSE keeps the "Random" block the engine's own while a level loads (design 9.10 patches it by default).
         void set_random_patch(bool on) { random_patch_ = on; }
         // load_level resets the x87 model to 24 bits (BMMO hosts do at every level load, TASX).  FALSE keeps the
-        // process's state, as the 2002 game does (24 bits only until the process's first hull, then 64): a TAS replay
+        // world's state across loads (24 bits only until the world's first hull, then 64): a TAS replay
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.
         void set_reset_precision_on_load(bool on) { reset_precision_on_load_ = on; }
 
@@ -102,6 +119,8 @@ namespace bmmo::sim {
         // file (game/custom_map.hpp); false with `error` when it cannot.
         bool redirect_level_file(int level, std::string& error);
 
+        IVP_X87_Control control_{IVP_X87_Arithmetic::PRECISION_24, IVP_X87_Arithmetic::ROUND_NEAREST};
+        bool entered_ = false;
         engine_options options_;
         CKContext* context_ = nullptr;
         CKTimeManager* time_ = nullptr;
