@@ -26,9 +26,6 @@
 
 #include <CKTimeManager.h>
 
-int ivp_srand_read();
-void ivp_srand(int seed);
-
 namespace bmmo::sim {
     namespace {
         // IVP nocoll group idents hold at most 7 characters, so player balls are
@@ -233,7 +230,6 @@ namespace bmmo::sim {
         anchor_hash_ = hash.pose;
         anchor_surfaces_ = hash.surfaces;
         tick_ = 0;
-        rng_cursor_ = ivp_srand_read();
         random_cursor_ = bmmo::physics::random_get_state();
 
         navigation_ = bmmo::game::read_navigation_graph(context);
@@ -1069,7 +1065,6 @@ namespace bmmo::sim {
     }
 
     bool physics_world::tick(std::string& error) {
-        ivp_srand(rng_cursor_);
         bmmo::physics::random_set_state(random_cursor_);
         CKContext* context = engine_->context();
         // The Key Event bindings and force values are outputs of
@@ -1217,7 +1212,6 @@ namespace bmmo::sim {
             }
         }
         ++tick_;
-        rng_cursor_ = ivp_srand_read();
         random_cursor_ = bmmo::physics::random_get_state();
         if (options_.trace) {
             bmmo::physics::world_hash h;
@@ -1282,7 +1276,7 @@ namespace bmmo::sim {
     physics_world::step_state physics_world::capture_step_state() const {
         step_state state;
         state.tick = tick_;
-        state.rng_cursor = rng_cursor_;
+        state.rng_cursor = bmmo::physics::movement_seed(physics());
         state.random_cursor = random_cursor_;
         state.callback_pending = callback_pending_;
         state.sectors = sectors_;
@@ -1292,7 +1286,7 @@ namespace bmmo::sim {
 
     void physics_world::restore_step_state(const step_state& state) {
         tick_ = state.tick;
-        rng_cursor_ = state.rng_cursor;
+        bmmo::physics::set_movement_seed(physics(), state.rng_cursor);
         random_cursor_ = state.random_cursor;
         callback_pending_ = state.callback_pending;
         sectors_ = state.sectors;
