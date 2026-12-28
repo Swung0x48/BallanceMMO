@@ -48,6 +48,9 @@ namespace bmmo::physics {
     // "surface_memo: mode=... calls=... hits=... ..." plus the first verify
     // mismatches, one per line.
     std::string describe_surface_memo();
+    // The movement check stream belongs to the active IVP environment.
+    int movement_seed(CKIpionManager* physics);
+    void set_movement_seed(CKIpionManager* physics, int seed);
     bool reset_session_clock(CKIpionManager* physics, int seed, std::string& error);
     // One physics step outside the frame loop (design 9.6 rollback): the
     // manager's Simulate() with the given behaviour delta in milliseconds.

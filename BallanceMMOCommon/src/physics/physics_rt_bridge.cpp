@@ -7,6 +7,7 @@
 #include <physics/physics_savestate.hpp>
 #include <physics/ball_navigation.hpp>
 
+#include "CKGlobals.h"
 #include "CKIpionManager.h"
 
 #include <cstdint>
@@ -17,9 +18,6 @@
 #include <vector>
 
 #include <bmmo_build_id.h>
-
-void ivp_srand(int seed);
-int ivp_srand_read();
 
 #if defined(_WIN32)
 #define BMMO_PHYSICS_EXPORT __declspec(dllexport)
@@ -103,8 +101,21 @@ namespace {
         return 1;
     }
 
-    int32_t api_get_random_seed() { return ivp_srand_read(); }
-    void api_set_random_seed(int32_t seed) { ivp_srand(seed); }
+    // The retail client ABI has no manager argument for its two seed calls.
+    // It applies only to a single game. Headless worlds use the manager directly.
+    CKIpionManager* client_physics() {
+        CKContext* ctx = GetCKContext(0);
+        return ctx && !GetCKContext(1) ? CKIpionManager::GetManager(ctx) : nullptr;
+    }
+
+    int32_t api_get_random_seed() {
+        auto* manager = client_physics();
+        return manager && manager->GetEnvironment() ? bmmo::physics::movement_seed(manager) : 0;
+    }
+    void api_set_random_seed(int32_t seed) {
+        auto* manager = client_physics();
+        if (manager && manager->GetEnvironment()) bmmo::physics::set_movement_seed(manager, seed);
+    }
 
     int32_t api_describe_movable_objects(void* manager, char* buffer, uint32_t buffer_size) {
         const std::string text = bmmo::physics::describe_movable_objects(static_cast<CKIpionManager*>(manager));
