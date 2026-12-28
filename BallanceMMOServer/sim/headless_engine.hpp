@@ -22,6 +22,7 @@ class CKRenderContext;
 class CKIpionManager;
 class CKBeObject;
 class CKDataArray;
+class BtsHostAccess;   // Ballance TAS Studio savestates: the tick count (common patch 0009)
 
 namespace bmmo::sim {
     struct engine_options {
@@ -116,5 +117,6 @@ namespace bmmo::sim {
         bmmo::game::level_request level_request_;
         bool map_redirect_pending_ = false;   // step CMAP: a custom map's request not redirected yet
         int map_redirect_waited_ = 0;
+        friend class ::BtsHostAccess;   // a savestate restore puts ticks_ back
     };
 }

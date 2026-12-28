@@ -130,6 +130,8 @@ if (BMMO_BUILD_SIM)
     configure_file("${BMMO_PLAYER_SRC_DIR}/config.h.in" "${BMMO_PLAYER_GENERATED_DIR}/config.h" @ONLY)
     add_library(BallanceMMOSim STATIC
             sim/headless_engine.cpp sim/headless_engine.hpp
+            sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
+            sim/studio_rand.cpp sim/studio_rand.h
             sim/null_managers.cpp sim/null_managers.hpp
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/ball_navigation.cpp"
             sim/physics_world.cpp sim/physics_world.hpp
@@ -166,6 +168,27 @@ if (BMMO_BUILD_SIM)
     # can tell a client running another engine revision from its own.
     include(${CMAKE_CURRENT_LIST_DIR}/../cmake/BuildId.cmake)
     bmmo_add_build_id(BallanceMMOSim)
+    # Ballance TAS Studio savestates (common patch 0009): the CK half reads the render engine's entities and the
+    # TT_Toolbox time manager. The game's rand() and srand() calls are renamed to the host's generator, whose state a
+    # savestate carries (sim/studio_rand.h, forced into the engine and building-block libraries; the generator is the
+    # UCRT's, so the stream is unchanged). The libraries are made in other directories, hence the TARGET checks.
+    target_include_directories(BallanceMMOSim PRIVATE
+            "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/RenderEngine/include"
+            "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_Toolbox_RT")
+    foreach (_bts_target IN ITEMS CK2Static ParameterOperationsStatic 3DTransStatic BuildingBlocksAddons1Static
+            CamerasStatic CharactersStatic CollisionStatic ControllersStatic GridsStatic InterfaceStatic LightsStatic
+            LogicsStatic MaterialsStatic MeshModifiersStatic NarrativesStatic SoundsStatic VisualsStatic
+            WorldEnvironmentStatic physics_RTStatic TT_DatabaseManager_RTStatic TT_Gravity_RTStatic
+            TT_InterfaceManager_RTStatic TT_ParticleSystems_RTStatic TT_Toolbox_RTStatic)
+        if (NOT TARGET ${_bts_target})
+            message(FATAL_ERROR "Ballance TAS Studio: no target ${_bts_target} for the rand redirect")
+        endif ()
+        if (MSVC)
+            target_compile_options(${_bts_target} PRIVATE "/FI${CMAKE_CURRENT_LIST_DIR}/sim/studio_rand.h")
+        else ()
+            target_compile_options(${_bts_target} PRIVATE "SHELL:-include ${CMAKE_CURRENT_LIST_DIR}/sim/studio_rand.h")
+        endif ()
+    endforeach ()
     if (WIN32)
         target_compile_definitions(BallanceMMOSim PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
     endif ()

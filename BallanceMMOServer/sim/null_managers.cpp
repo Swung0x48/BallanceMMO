@@ -8,6 +8,34 @@
 #include <vector>
 
 namespace bmmo::sim {
+    // The null sound manager's state (common patch 0009; the host declares the same):
+    // a source's playing flag, position, type and settings (the
+    // flag never clears on its own, and Wave Player reads it), and the minions Play Sound Instance makes, each a
+    // duplicate of its original sound's source. A minion's original is named by the original's source handle.
+    struct null_sound_source {
+        int exists;
+        int type;
+        int play_position;
+        int playing;
+        CKWaveFormat format;
+        CKWaveSoundSettings settings;
+        CKWaveSound3DSettings settings_3d;
+    };
+    struct null_sound_minion {
+        void* original_source;
+        CK_ID entity;
+        CK_ID original_sound;
+        VxVector position, direction, old_position;
+        float time_stamp;
+        null_sound_source source;
+    };
+    bool null_sound_source_get(void* source, null_sound_source& out);
+    bool null_sound_source_set(void* source, const null_sound_source& in);
+    // Every minion in order (false without the null manager).
+    bool null_sound_minions_get(CKContext* context, std::vector<null_sound_minion>& out);
+    // The live minions released and the given ones made again, each by duplicating its original source.
+    bool null_sound_minions_set(CKContext* context, const std::vector<null_sound_minion>& in);
+
     namespace {
         constexpr const char* kNullInputName = "BallanceMMO Null Input Manager";
         constexpr const char* kNullSoundName = "BallanceMMO Null Sound Manager";
@@ -109,6 +137,17 @@ namespace bmmo::sim {
             CKBOOL GetCursorVisibility() override { return cursor_; }
             VXCURSOR_POINTER GetSystemCursor() override { return VXCURSOR_NORMALSELECT; }
             void SetSystemCursor(VXCURSOR_POINTER) override {}
+
+            void save_state(null_input_state& out) const {
+                std::memcpy(out.keys, keys_, sizeof(keys_));
+                std::memcpy(out.previous, previous_, sizeof(previous_));
+                std::memcpy(out.toggled, toggled_, sizeof(toggled_));
+            }
+            void load_state(const null_input_state& in) {
+                std::memcpy(keys_, in.keys, sizeof(keys_));
+                std::memcpy(previous_, in.previous, sizeof(previous_));
+                std::memcpy(toggled_, in.toggled, sizeof(toggled_));
+            }
 
         private:
             unsigned char keys_[256];
@@ -241,6 +280,47 @@ namespace bmmo::sim {
                 if (auto* source = static_cast<silent_source*>(raw)) source->playing = TRUE;
             }
 
+        public:
+            void save_minions(std::vector<null_sound_minion>& out) {
+                out.clear();
+                for (int i = 0; i < m_Minions.Size(); ++i) {
+                    const SoundMinion* m = m_Minions[i];
+                    null_sound_minion x{};
+                    x.original_source = m->m_OriginalSource;
+                    x.entity = m->m_Entity;
+                    x.original_sound = m->m_OriginalSound;
+                    x.position = m->m_Position;
+                    x.direction = m->m_Direction;
+                    x.old_position = m->m_OldPosition;
+                    x.time_stamp = m->m_TimeStamp;
+                    null_sound_source_get(m->m_Source, x.source);
+                    out.push_back(x);
+                }
+            }
+            bool load_minions(const std::vector<null_sound_minion>& in) {
+                ReleaseMinions();
+                for (const null_sound_minion& x : in) {
+                    auto* m = new (std::nothrow) SoundMinion();
+                    if (!m) return false;
+                    std::memset(m, 0, sizeof(*m));
+                    m->m_OriginalSource = x.original_source;
+                    m->m_Source = DuplicateSource(x.original_source);
+                    if (!m->m_Source) {
+                        delete m;
+                        return false;
+                    }
+                    m->m_Entity = x.entity;
+                    m->m_OriginalSound = x.original_sound;
+                    m->m_Position = x.position;
+                    m->m_Direction = x.direction;
+                    m->m_OldPosition = x.old_position;
+                    m->m_TimeStamp = x.time_stamp;
+                    null_sound_source_set(m->m_Source, x.source);
+                    m_Minions.PushBack(m);
+                }
+                return true;
+            }
+
         private:
             CKListenerSettings listener_{};
         };
@@ -349,5 +429,58 @@ namespace bmmo::sim {
         auto* manager = static_cast<null_input_manager*>(
             context->GetManagerByName(const_cast<CKSTRING>(kNullInputName)));
         return manager ? manager->GetKeyboardState() : nullptr;
+    }
+
+    bool null_sound_source_get(void* raw, null_sound_source& out) {
+        out = null_sound_source{};
+        auto* source = static_cast<silent_source*>(raw);
+        if (!source) return true;
+        out.exists = 1;
+        out.type = source->type;
+        out.play_position = source->play_position;
+        out.playing = source->playing;
+        out.format = source->format;
+        out.settings = source->settings;
+        out.settings_3d = source->settings_3d;
+        return true;
+    }
+
+    bool null_sound_source_set(void* raw, const null_sound_source& in) {
+        auto* source = static_cast<silent_source*>(raw);
+        if (!source) return !in.exists;
+        source->type = static_cast<CK_WAVESOUND_TYPE>(in.type);
+        source->play_position = in.play_position;
+        source->playing = in.playing;
+        source->format = in.format;
+        source->settings = in.settings;
+        source->settings_3d = in.settings_3d;
+        return true;
+    }
+
+    bool null_sound_minions_get(CKContext* context, std::vector<null_sound_minion>& out) {
+        auto* manager = context ? dynamic_cast<null_sound_manager*>(context->GetManagerByName(
+            const_cast<CKSTRING>(kNullSoundName))) : nullptr;
+        if (manager) manager->save_minions(out);
+        return manager != nullptr;
+    }
+
+    bool null_sound_minions_set(CKContext* context, const std::vector<null_sound_minion>& in) {
+        auto* manager = context ? dynamic_cast<null_sound_manager*>(context->GetManagerByName(
+            const_cast<CKSTRING>(kNullSoundName))) : nullptr;
+        return manager && manager->load_minions(in);
+    }
+
+    bool null_input_state_get(CKContext* context, null_input_state& out) {
+        auto* manager = context ? static_cast<null_input_manager*>(
+            context->GetManagerByName(const_cast<CKSTRING>(kNullInputName))) : nullptr;
+        if (manager) manager->save_state(out);
+        return manager != nullptr;
+    }
+
+    bool null_input_state_set(CKContext* context, const null_input_state& in) {
+        auto* manager = context ? static_cast<null_input_manager*>(
+            context->GetManagerByName(const_cast<CKSTRING>(kNullInputName))) : nullptr;
+        if (manager) manager->load_state(in);
+        return manager != nullptr;
     }
 }
