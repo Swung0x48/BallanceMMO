@@ -174,6 +174,10 @@ if (BMMO_BUILD_SIM)
     # can tell a client running another engine revision from its own.
     include(${CMAKE_CURRENT_LIST_DIR}/../cmake/BuildId.cmake)
     bmmo_add_build_id(BallanceMMOSim)
+    # Lean code for the scripts (--lean): reCK2's own compiler and executor, exported into reck2/ by build_engine.py.
+    add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../reck2/hosts/lean reck2_lean)
+    target_link_libraries(reck2_lean_ck PUBLIC CK2Static)
+    target_link_libraries(BallanceMMOSim PUBLIC reck2_lean_ck)
     # Ballance TAS Studio savestates (common patch 0009): the CK half reads the render engine's entities and the
     # TT_Toolbox time manager. The game's rand() and srand() calls are renamed to the host's generator, whose state a
     # savestate carries (sim/studio_rand.h, forced into the engine and building-block libraries; the generator is the
