@@ -1450,32 +1450,19 @@ namespace bmmo::game {
             return false;
         }
 
-        // A graph's children in their execution order (BehaviorGraphData::
-        // m_SubBehaviors: the graph runs its active children in this order,
-        // CKBehavior::CheckIOsActivation), read and written through a
-        // pointer to the protected member - the public API has no way to
-        // keep it (AddSubBehavior sorts).  Both SDKs declare the same member.
-        struct graph_access : CKBehavior {
-            static BehaviorGraphData* CKBehavior::*member() { return &graph_access::m_GraphData; }
-        };
+        // A graph's children in their execution order (the graph runs its
+        // active children in this order, CKBehavior::CheckIOsActivation).
         static std::vector<CKObject*> children_of(CKBehavior* graph) {
             std::vector<CKObject*> out;
-            BehaviorGraphData* data = graph ? graph->*graph_access::member() : nullptr;
-            if (!data) return out;
-            for (int i = 0; i < data->m_SubBehaviors.Size(); ++i) out.push_back(data->m_SubBehaviors[i]);
+            for (int i = 0; graph && i < graph->GetSubBehaviorCount(); ++i) out.push_back(graph->GetSubBehavior(i));
             return out;
         }
         // The same objects in `order` (a permutation of the children: false,
         // and nothing changed, otherwise).
         static bool set_children(CKBehavior* graph, const std::vector<CKObject*>& order) {
-            BehaviorGraphData* data = graph ? graph->*graph_access::member() : nullptr;
-            if (!data || data->m_SubBehaviors.Size() != static_cast<int>(order.size())) return false;
-            std::vector<CKObject*> now = children_of(graph), sorted = order;
-            std::sort(now.begin(), now.end());
-            std::sort(sorted.begin(), sorted.end());
-            if (now != sorted) return false;
-            for (int i = 0; i < data->m_SubBehaviors.Size(); ++i) data->m_SubBehaviors[i] = order[static_cast<size_t>(i)];
-            return true;
+            std::vector<CKBehavior*> children;
+            for (CKObject* child : order) children.push_back(static_cast<CKBehavior*>(child));
+            return graph && graph->SetSubBehaviorOrder(children.data(), static_cast<int>(children.size()));
         }
 
         // A behaviour and what it owns: its IOs, parameters (inputs, outputs,

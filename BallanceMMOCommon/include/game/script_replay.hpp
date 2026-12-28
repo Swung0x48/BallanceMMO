@@ -2992,28 +2992,13 @@ namespace bmmo::game {
         // pass activates) written back at the record's size, still without
         // propagation.  Only SetValue resizes, and CKParameterOut's ends in
         // DataChanged (every destination gets a copy - see above), so an
-        // output's destination list is swapped out around the call (an
-        // XSArray swap: no allocation, and the buffer is resized by CK's own
-        // SetValue in CK's own heap) and swapped back.  The base
-        // CKParameter::SetValue is not exported by the retail CK2.dll (only
-        // reachable through the vtable), so a qualified call would not link
-        // there.  A local or a plain parameter's SetValue does not propagate.
+        // output takes SetValueOnly, which tells no destination.  A local or a
+        // plain parameter's SetValue does not propagate.
         // Any other class is left alone, as before.
-        struct parameter_out_access : CKParameterOut {
-            static XSObjectPointerArray& destinations(CKParameterOut* out) {
-                return out->*(&parameter_out_access::m_Destinations);
-            }
-        };
         static bool resize_parameter(CKParameter* parameter, const void* data, int size) {
             const CK_CLASSID cid = parameter->GetClassID();
-            if (cid == CKCID_PARAMETEROUT) {
-                auto* out = static_cast<CKParameterOut*>(parameter);
-                XSObjectPointerArray held;
-                parameter_out_access::destinations(out).Swap(held);
-                const CKERROR e = out->SetValue(data, size);
-                parameter_out_access::destinations(out).Swap(held);
-                return e == CK_OK;
-            }
+            if (cid == CKCID_PARAMETEROUT)
+                return static_cast<CKParameterOut*>(parameter)->SetValueOnly(data, size) == CK_OK;
             if (cid == CKCID_PARAMETERLOCAL || cid == CKCID_PARAMETER) return parameter->SetValue(data, size) == CK_OK;
             return false;
         }
