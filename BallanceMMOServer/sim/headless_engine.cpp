@@ -58,9 +58,18 @@ namespace bmmo::sim {
             return true;
         }
 
-        bool acquire_startup(std::string& error) {
+        bool acquire_startup(const std::filesystem::path& root, std::string& error) {
             std::lock_guard lock(g_startup_mutex);
+            // Retail scripts open files relative to Bin. Never move a live world's working directory.
+            std::error_code ec;
+            const auto bin = root / "Bin";
+            const auto& directory = std::filesystem::is_directory(bin, ec) ? bin : root;
             if (g_startup_references == 0) {
+                std::filesystem::current_path(directory, ec);
+                if (ec) {
+                    error = "cannot set the game directory: " + ec.message();
+                    return false;
+                }
                 const CKERROR result = CKStartUp();
                 if (result != CK_OK) {
                     error = "CKStartUp failed: " + std::to_string(result);
@@ -70,6 +79,9 @@ namespace bmmo::sim {
                     CKShutdown();
                     return false;
                 }
+            } else if (!std::filesystem::equivalent(".", directory, ec)) {
+                error = "live worlds must use the same game directory";
+                return false;
             }
             ++g_startup_references;
             return true;
@@ -159,15 +171,7 @@ namespace bmmo::sim {
             const auto absolute_map = std::filesystem::absolute(options.map_file, map_error);
             if (!map_error) engine->options_.map_file = absolute_map;
         }
-        // The retail scripts use paths relative to the Player's working
-        // directory (<root>/Bin): "..\\Database.tdb", "..\\Sounds\\...".
-        {
-            std::error_code cwd_error;
-            const auto bin = root / "Bin";
-            std::filesystem::current_path(std::filesystem::is_directory(bin, cwd_error) ? bin : root, cwd_error);
-            if (cwd_error) engine->log("warning: could not change the working directory: " + cwd_error.message());
-        }
-        if (!acquire_startup(error)) return nullptr;
+        if (!acquire_startup(root, error)) return nullptr;
         engine->startup_acquired_ = true;
 
         CKPluginManager* plugins = CKGetPluginManager();

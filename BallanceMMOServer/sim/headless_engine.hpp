@@ -5,7 +5,11 @@
 // input manager.  It loads base.cmo and runs the retail scripts exactly like
 // the Player does, one fixed 1/66 s behaviour frame per tick().
 //
-// Every method must be called from the thread that created the engine.
+// The host makes, runs and closes worlds in turn, on one thread. Create and
+// close between calls only, with every world idle. The first engine registers
+// the plugins before any context is created. A failed load or either order of
+// closing contexts leaves the plugins alive until the last engine is gone.
+// All live worlds must use the same game directory.
 
 #include <cstdint>
 #include <filesystem>
