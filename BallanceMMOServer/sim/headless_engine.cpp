@@ -173,8 +173,11 @@ namespace bmmo::sim {
             return nullptr;
         }
 
-        if (auto* interface_manager = InterfaceManager::GetManager(context))
+        if (auto* interface_manager = InterfaceManager::GetManager(context)) {
             interface_manager->SetPlayerCommandHandler(player_command_handler, engine.get());
+            interface_manager->GetStudioSwitches().screenModeRows = options.screen_mode_rows;
+            interface_manager->GetStudioSwitches().extraX87 = options.extra_x87;
+        }
 
         // Paths: mirror the Player (composition directory for data, plus the
         // conventional Textures and Sounds folders).
@@ -304,6 +307,11 @@ namespace bmmo::sim {
             if (!EditScript(level, config, resolved_file.c_str()))
                 log("warning: boot script hotfixes were not fully applied");
         }
+        // Ballance TAS Studio (docs/engine.md 9): the render manager's "Default Mat" (the composition load's ClearAll
+        // deleted the start-up one) is made now, not at the first draw that needs it, so that a build that draws and
+        // one that does not give every later object the same CK id. Off (docs/engine.md 10): the lazy path.
+        if (options_.default_mat_at_load)
+            static_cast<RCKRenderManager*>(context_->GetRenderManager())->GetDefaultMaterial();
         if (render_) {
             level->AddRenderContext(render_, TRUE);
             const XObjectPointerArray cameras = context_->GetObjectListByType(CKCID_CAMERA, TRUE);
