@@ -28,6 +28,13 @@
 
 namespace bmmo::sim {
     namespace {
+        // In builds with a context-owned effects stream, start every room like a
+        // fresh playback. The older SDK used by the client has no such setter.
+        template<class Context>
+        void seed_effects(Context& context) {
+            if constexpr (requires { context.SetRandomSeed(1); }) context.SetRandomSeed(1);
+        }
+
         // IVP nocoll group idents hold at most 7 characters, so player balls are
         // grouped by a short per-world slot ("P#0".."P#63"); entity names still
         // carry the connection id.
@@ -124,6 +131,7 @@ namespace bmmo::sim {
         engine_ = headless_engine::create(eo, error);
         if (!engine_) return false;
         const auto active = engine_->enter();
+        seed_effects(*engine_->context());
         if (!engine_->load_composition(error)) return false;
         // The sets' force controllers in the savestate by the names every
         // world gives them (step T3's fix-up): the resync and join states'
