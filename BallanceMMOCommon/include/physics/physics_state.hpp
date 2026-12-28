@@ -15,6 +15,7 @@
 
 class CKContext;
 class CKIpionManager;
+class CKNewObjects;
 
 namespace bmmo::physics {
     // "ballanced-<engine revision>+bmmo-<repository revision>" of the build
@@ -358,8 +359,9 @@ namespace bmmo::physics {
     // Returns the number of blocks patched by this call, -1 without a context
     // or when Logics is not registered.  The scripts' opening "Set Position"
     // block is wrapped as well, so every explosion starts with
-    // restore_explosion_pieces().
-    int install_random_block(CKContext* context);
+    // restore_explosion_pieces().  `scripts` (of CKCID_BEHAVIOR): only among
+    // those made since it was asked last, for a caller after every file.
+    int install_random_block(CKContext* context, CKNewObjects* scripts = nullptr);
     // Puts the trafo explosion pieces (the Ball_*Pieces_Frame hierarchies)
     // back to their initial conditions, what the retail "TT Restore IC" of
     // Ball_ResetPieces_* does after every explosion.  Needed once before the
