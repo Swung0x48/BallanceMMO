@@ -133,6 +133,7 @@ if (BMMO_BUILD_SIM)
     add_library(BallanceMMOSim STATIC
             sim/headless_engine.cpp sim/headless_engine.hpp
             sim/unwatched_blocks.cpp sim/unwatched_blocks.h
+            sim/script_notify_stats.cpp sim/script_notify_stats.h
             sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
             sim/studio_rand.cpp sim/studio_rand.h
             sim/null_managers.cpp sim/null_managers.hpp
