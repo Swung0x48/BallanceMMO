@@ -3,6 +3,7 @@
 
 #include "CKAll.h"
 #include "CKIpionManager.h"
+#include "CKScriptProfile.h"
 #include "InterfaceManager.h"
 
 #include "bmmo_headless_plugin_registry.h"
@@ -22,6 +23,7 @@ bool EditScript(CKLevel* level, const CGameConfig& config, const char* resolvedF
 #include <cstring>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <string_view>
 
@@ -253,6 +255,8 @@ namespace bmmo::sim {
         context_->Reset();
         context_->ClearAll();
 
+        // As CKContext::Load, which this load does not go through.
+        std::optional<CKScriptPartTimer> loading(std::in_place, context_, CKSCRIPTPROFILE_FILES);
         CKFile* file = context_->CreateCKFile();
         if (!file) {
             error = "CreateCKFile failed";
@@ -288,6 +292,7 @@ namespace bmmo::sim {
             error = "LoadFileData failed: " + std::to_string(result);
             return false;
         }
+        loading.reset();
         return finish_load(resolved.CStr(), error);
     }
 
