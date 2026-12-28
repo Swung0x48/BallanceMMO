@@ -50,6 +50,8 @@
 // prop there too) or, with neither, the sector union started by --drop-sector.
 
 #include "headless_engine.hpp"
+#include "reck2/blocks/changes.hpp"
+#include "script_edits.h"
 #include "trafo_tool.hpp"
 #include "trafo_synth.hpp"
 #include "crash_report.hpp"
@@ -2010,44 +2012,6 @@ namespace {
         return 0;
     }
 
-    // TASSupport legacy mode (TASSupport::OnLoadScript): the first "Set Position" block of each trafo explosion script
-    // is removed with BML's ScriptHelper::DeleteBB - deactivated, every link touching it re-pointed to one Nop block -
-    // so the old ball's pieces are never physicalized.  Player.exe with legacy TASSupport has no piece bodies at all.
-    void apply_tas_legacy_edit(bmmo::sim::headless_engine& engine) {
-        CKContext* ctx = engine.context();
-        CKBehavior* nop = nullptr;   // one Nop for all three scripts, as BML creates it once
-        CKBehaviorIO* nop_in = nullptr;
-        CKBehaviorIO* nop_out = nullptr;
-        for (const char* name: {"Ball_Explosion_Wood", "Ball_Explosion_Paper", "Ball_Explosion_Stone"}) {
-            auto* script = static_cast<CKBehavior*>(ctx->GetObjectByNameAndClass(const_cast<CKSTRING>(name), CKCID_BEHAVIOR, nullptr));
-            if (!script) { std::fprintf(stderr, "tas: legacy: no script %s\n", name); continue; }
-            CKBehavior* beh = nullptr;
-            for (int i = 0; i < script->GetSubBehaviorCount() && !beh; ++i) {
-                CKBehavior* sub = script->GetSubBehavior(i);
-                if (sub && sub->GetName() && !std::strcmp(sub->GetName(), "Set Position")) beh = sub;
-            }
-            if (!beh) { std::fprintf(stderr, "tas: legacy: no Set Position in %s\n", name); continue; }
-            beh->Activate(FALSE);
-            int relinked = 0;
-            const int links = script->GetSubBehaviorLinkCount();
-            for (int i = 0; i < links; ++i) {
-                CKBehaviorLink* link = script->GetSubBehaviorLink(i);
-                if (link->GetInBehaviorIO()->GetOwner() == beh || link->GetOutBehaviorIO()->GetOwner() == beh) {
-                    if (!nop) {
-                        nop = static_cast<CKBehavior*>(ctx->CreateObject(CKCID_BEHAVIOR));
-                        nop->InitFromGuid(CKGUID(0x302561c4, 0xd282980));
-                        nop_in = nop->GetInput(0);
-                        nop_out = nop->GetOutput(0);
-                    }
-                    link->SetInBehaviorIO(nop_out);
-                    link->SetOutBehaviorIO(nop_in);
-                    ++relinked;
-                }
-            }
-            std::fprintf(stderr, "tas: legacy: %s Set Position removed (%d links)\n", name, relinked);
-        }
-    }
-
     int run_tas(bmmo::sim::headless_engine& engine, const arguments& args) {
         std::vector<std::pair<float, uint32_t>> frames;
         {
@@ -2061,11 +2025,12 @@ namespace {
             std::fprintf(stderr, "--tas: no frames in %s, or no --level\n", args.tas.c_str());
             return 2;
         }
-        engine.set_random_patch(!args.tas_orig_random);
+        engine.changes().choose(script_edits::RANDOM, !args.tas_orig_random);
+        engine.changes().choose(script_edits::LEGACY, args.tas_legacy);
         std::string error;
         for (int i = 0; i < args.boot_ticks; ++i)
             if (!engine.tick(error)) { std::fprintf(stderr, "boot tick failed: %s\n", error.c_str()); return 1; }
-        if (args.tas_legacy) apply_tas_legacy_edit(engine);
+        if (const std::string refused = engine.changes().before_level(*engine.context()); !refused.empty()) std::fprintf(stderr, "tas: %s", refused.c_str());
         engine.set_reset_precision_on_load(args.tas_reset_precision);
         if (!engine.load_level(args.level, error)) { std::fprintf(stderr, "load_level: %s\n", error.c_str()); return 1; }
         for (int i = 0; i < args.tas_offset; ++i)

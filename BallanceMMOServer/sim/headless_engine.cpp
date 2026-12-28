@@ -8,9 +8,8 @@
 
 #include "bmmo_headless_plugin_registry.h"
 
-// Ballanced Player (unmodified sources compiled into the sim library).
-#include "GameConfig.h"
-bool EditScript(CKLevel* level, const CGameConfig& config, const char* resolvedFile);
+#include "reck2/blocks/changes.hpp"
+#include "script_edits.h"
 
 #include <physics/physics_state.hpp>
 #include <game/custom_map.hpp>
@@ -130,12 +129,16 @@ namespace bmmo::sim {
             }
             CKDWORD GetValidFunctionsMask() override { return CKMANAGER_FUNC_PostLoad; }
             CKERROR PostLoad() override {
-                engine_.file_loaded();
+                engine_.changes().file_loaded(*m_Context);
                 return CK_OK;
             }
         private:
             headless_engine& engine_;
         };
+    }
+
+    headless_engine::headless_engine(): changes_(std::make_unique<reck2::blocks::Changes>()) {
+        script_edits::add(*changes_, [this](const std::string& line) { log(line); });
     }
 
     std::unique_ptr<headless_engine> headless_engine::create(const engine_options& options,
@@ -314,22 +317,8 @@ namespace bmmo::sim {
             error = "composition has no CKLevel: " + resolved_file;
             return false;
         }
-        // Same boot-script hotfixes as the Player the clients run.  Only
-        // language and the opening skip are gameplay-visible; neither touches
-        // the physics world.
-        {
-            CGameConfig config;
-            config.langId = 1;
-            config.skipOpening = true;
-            config.applyHotfix = true;
-            config.unlockFramerate = false;
-            config.unlockWidescreen = false;
-            config.unlockHighResolution = false;
-            config.debug = false;
-            config.rookie = false;
-            if (!EditScript(level, config, resolved_file.c_str()))
-                log("warning: boot script hotfixes were not fully applied");
-        }
+        if (const std::string refused = changes_->composition_loaded(*context_, resolved_file); !refused.empty())
+            log("warning: " + refused);
         // Ballance TAS Studio (docs/engine.md 9): the render manager's "Default Mat" (the composition load's ClearAll
         // deleted the start-up one) is made now, not at the first draw that needs it, so that a build that draws and
         // one that does not give every later object the same CK id. Off (docs/engine.md 10): the lazy path.
@@ -347,22 +336,7 @@ namespace bmmo::sim {
             error = "CKContext::Play failed: " + std::to_string(played);
             return false;
         }
-        // Deterministic "Random" block (design 9.10 / Part B): reroutes the
-        // Random blocks inside the trafo explosion scripts once Balls.nmo
-        // has been loaded by the boot scripts.  file_loaded() repeats this
-        // after every file (SetFunction only on a mismatch), and
-        // reset_session_clock repeats it at every anchor anyway.
-        const int patched = bmmo::physics::install_random_block(context_);
-        if (patched >= 0) log("random block: " + std::to_string(patched) + " instances patched");
-        else log("random block: no \"Random\" prototype registered");
         return true;
-    }
-
-    // The "Random" block instances a file brought (design 9.10): base.cmo's own are caught by finish_load.
-    void headless_engine::file_loaded() {
-        if (!random_patch_) return;
-        const int patched = bmmo::physics::install_random_block(context_);
-        if (patched > 0) log("random block: " + std::to_string(patched) + " instances patched");
     }
 
     void headless_engine::drain_player_commands() {

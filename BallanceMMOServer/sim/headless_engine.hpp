@@ -24,6 +24,8 @@ class CKBeObject;
 class CKDataArray;
 class BtsHostAccess;   // Ballance TAS Studio savestates: the tick count (common patch 0009)
 
+namespace reck2::blocks { class Changes; }
+
 namespace bmmo::sim {
     struct engine_options {
         std::filesystem::path game_root;      // directory containing base.cmo
@@ -80,9 +82,10 @@ namespace bmmo::sim {
         // The behaviour frame's length in ms (0, the default: the session's fixed tick).  A TAS replay sets each
         // frame's own, as TASSupport sets the time manager's delta.
         void set_frame_ms(float ms) { frame_ms_ = ms; }
-        // FALSE keeps the "Random" block the engine's own while a level loads (design 9.10 patches it by default).
-        void set_random_patch(bool on) { random_patch_ = on; }
-        void file_loaded();   // called by the context after every file
+        // What is changed of the game's scripts (reCK2, reck2/blocks/changes.hpp): the engine's own edits are in it from the
+        // start (script_edits.h).  A host adds and chooses before load_composition; that and every later file run it, except
+        // for the edits before a level, which are the host's to run.
+        reck2::blocks::Changes& changes() { return *changes_; }
         // load_level resets the x87 model to 24 bits (BMMO hosts do at every level load, TASX).  FALSE keeps the
         // process's state, as the 2002 game does (24 bits only until the process's first hull, then 64): a TAS replay
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.
@@ -97,7 +100,7 @@ namespace bmmo::sim {
         void log(const std::string& text) const;
 
     private:
-        headless_engine() = default;
+        headless_engine();
         bool finish_load(const std::string& resolved_file, std::string& error);
         void drain_player_commands();
         void advance_level_request();
@@ -112,7 +115,7 @@ namespace bmmo::sim {
         void* game_info_ = nullptr;
         uint64_t ticks_ = 0;
         float frame_ms_ = 0.0f;
-        bool random_patch_ = true;
+        std::unique_ptr<reck2::blocks::Changes> changes_;
         bool reset_precision_on_load_ = true;
         bool startup_acquired_ = false;
         bmmo::game::level_request level_request_;
