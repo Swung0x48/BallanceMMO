@@ -44,8 +44,6 @@
 #include <utility>
 #include <vector>
 
-void ivp_srand(int);
-
 namespace bmmo::physics::savestate {
 
     namespace {
@@ -700,7 +698,7 @@ namespace bmmo::physics::savestate {
                 note(line);
             }
             physics_->m_PhysicsDeltaTime = physics_->m_DeltaTime * physics_->m_PhysicsTimeFactor;
-            ivp_srand(static_cast<int>(world_.ivp_seed));
+            env.set_movement_check_seed(world_.ivp_seed);
             bmmo::physics::random_set_state(world_.random_state);
             // Format 3 (step SPGH2): the spawn ghost's per-group state, before
             // anything below rechecks a body (the pair filter reads it).  A
