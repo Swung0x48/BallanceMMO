@@ -163,6 +163,11 @@ namespace bmmo::sim {
             std::filesystem::current_path(std::filesystem::is_directory(bin, cwd_error) ? bin : root, cwd_error);
             if (cwd_error) engine->log("warning: could not change the working directory: " + cwd_error.message());
         }
+#ifdef VX_X87_GAME
+        // The first menu steps already advance the physics clock. Set the
+        // game precision before startup, before any level can request it.
+        VxInitializeMathEnvironment();
+#endif
         if (!acquire_startup(error)) return nullptr;
         engine->startup_acquired_ = true;
 
