@@ -105,12 +105,6 @@
 #include <vector>
 #include <fstream>
 
-// The IVP environment's random generator (ivp_utility), as physics_world.cpp
-// declares it: --legacy-restore puts the cursor back the way the old per-body
-// restore path did not need to (the blob path carries it itself).
-int ivp_srand_read();
-void ivp_srand(int seed);
-
 namespace {
     struct arguments {
         std::string root;
@@ -2061,7 +2055,7 @@ namespace {
                 // TASSupport resets the clock only: the movement-check counter and the ivp_rand seed are what the
                 // process left, which in Player.exe is the same on every level (4 and 75^21 after its boot).
                 if (args.tas_movement_check >= 0) clock.next_movement_check = args.tas_movement_check;
-                ivp_srand(static_cast<int>(args.tas_seed));
+                bmmo::physics::set_movement_seed(physics, static_cast<int>(args.tas_seed));
                 if (!bmmo::physics::set_clock_state(physics, clock, error)) { std::fprintf(stderr, "clock: %s\n", error.c_str()); return 1; }
                 physics->m_DeltaTime = engine.time_manager()->GetLastDeltaTime();
                 std::fprintf(stderr, "tas: physics clock reset before frame %zu (delta %f)\n", f, physics->m_DeltaTime);
@@ -5094,7 +5088,7 @@ namespace {
                     // The world's counters as the straight pass had them at e;
                     // the RNG cursors as the replay left them.
                     auto counters = straight[static_cast<size_t>(e)].counters;
-                    counters.rng_cursor = ivp_srand_read();
+                    counters.rng_cursor = bmmo::physics::movement_seed(world->physics());
                     counters.random_cursor = bmmo::physics::random_get_state();
                     world->restore_step_state(counters);
                 }
@@ -6336,7 +6330,6 @@ namespace {
         // The world's counters: tick S done, the RNG as the blob left it.
         auto counters = world.capture_step_state();
         counters.tick = S + 1;
-        counters.rng_cursor = ivp_srand_read();
         counters.random_cursor = bmmo::physics::random_get_state();
         counters.callback_pending = false;
         counters.sectors.restore(server_union);
@@ -9318,7 +9311,6 @@ namespace {
                 // The world's counters as the replay left the engine: its
                 // union, its RNG cursors.
                 auto st = world->capture_step_state();
-                st.rng_cursor = ivp_srand_read();
                 st.random_cursor = bmmo::physics::random_get_state();
                 st.sectors.reset();
                 st.sectors.restore(u);
