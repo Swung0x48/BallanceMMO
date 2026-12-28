@@ -10378,6 +10378,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "create failed: %s\n", error.c_str());
         return 1;
     }
+    const auto active = engine->enter();
     if (!engine->load_composition(error)) {
         std::fprintf(stderr, "load failed: %s\n", error.c_str());
         return 1;

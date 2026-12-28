@@ -79,20 +79,25 @@ namespace bmmo::sim {
         std::unique_ptr<physics_world> world(new physics_world);
         world->options_ = options;
         if (!world->boot(error)) return nullptr;
+        const auto active = world->engine_->enter();
         if (!world->anchor(error)) return nullptr;
         return world;
     }
 
     physics_world::~physics_world() {
-        // The proximity union's frames and copies (step G1), before the
-        // placement's release takes the copied blocks it may have rewired.
-        if (engine_) proximity_.release(engine_->context());
-        // Sector placement: see place_sectors(); the one release helper (step S10), silent here.
-        if (engine_) bmmo::game::release_placement(placement_, engine_->context(), "the world is destroyed", {});
-        // Players first: their navigation controllers live in the environment.
-        players_.clear();
-        mirror_clones_.clear();   // step BMX: the clones go with the context
-        if (engine_) bmmo::physics::set_controller_alias(engine_->physics(), {});
+        if (!engine_) return;
+        {
+            const auto active = engine_->enter();
+            // The proximity union's frames and copies (step G1), before the
+            // placement's release takes the copied blocks it may have rewired.
+            proximity_.release(engine_->context());
+            // Sector placement: see place_sectors(); the one release helper (step S10), silent here.
+            bmmo::game::release_placement(placement_, engine_->context(), "the world is destroyed", {});
+            // Players first: their navigation controllers live in the environment.
+            players_.clear();
+            mirror_clones_.clear();   // step BMX: the clones go with the context
+            bmmo::physics::set_controller_alias(engine_->physics(), {});
+        }
         engine_.reset();
     }
 
@@ -118,6 +123,7 @@ namespace bmmo::sim {
         eo.log = options_.log;
         engine_ = headless_engine::create(eo, error);
         if (!engine_) return false;
+        const auto active = engine_->enter();
         if (!engine_->load_composition(error)) return false;
         // The sets' force controllers in the savestate by the names every
         // world gives them (step T3's fix-up): the resync and join states'
@@ -767,6 +773,7 @@ namespace bmmo::sim {
     }
 
     bool physics_world::add_player(uint32_t id, uint8_t join_order, std::string& error, uint16_t life) {
+        const auto active = engine_->enter();
         if (players_.count(id)) return true;
         player p;
         p.id = id;
@@ -824,6 +831,7 @@ namespace bmmo::sim {
     }
 
     void physics_world::remove_player(uint32_t id) {
+        const auto active = engine_->enter();
         auto it = players_.find(id);
         if (it == players_.end()) return;
         player& p = it->second;
@@ -918,6 +926,7 @@ namespace bmmo::sim {
     }
 
     bool physics_world::apply_event(uint32_t id, const lifecycle_event& event, std::string& error) {
+        const auto active = engine_->enter();
         using bmmo::session::event_type;
         error.clear();
         // A Trafo event acts on the player's piece set, which outlives the
@@ -1064,6 +1073,7 @@ namespace bmmo::sim {
     }
 
     bool physics_world::tick(std::string& error) {
+        const auto active = engine_->enter();
         CKContext* context = engine_->context();
         // The Key Event bindings and force values are outputs of
         // Gameplay_Refresh, which runs a few frames after the anchor: re-read
@@ -1282,6 +1292,7 @@ namespace bmmo::sim {
     }
 
     void physics_world::restore_step_state(const step_state& state) {
+        const auto active = engine_->enter();
         tick_ = state.tick;
         bmmo::physics::set_movement_seed(physics(), state.rng_cursor);
         bmmo::physics::random_set_state(physics(), state.random_cursor);
@@ -1582,6 +1593,7 @@ namespace bmmo::sim {
     }
 
     void physics_world::snapshot(bool full, std::vector<bmmo::session::body_state>& out) {
+        const auto active = engine_->enter();
         collect_bodies(full, true, out);
     }
 
@@ -1592,10 +1604,12 @@ namespace bmmo::sim {
     // field on the wire).  An unnumbered body gets the index it would be given
     // next, so the record still lines up with the run's numbering.
     void physics_world::snapshot_for_journal(std::vector<bmmo::session::body_state>& out) {
+        const auto active = engine_->enter();
         collect_bodies(true, false, out);
     }
 
     void physics_world::capture_resync_state(uint32_t player, resync_state& out) {
+        const auto active = engine_->enter();
         out = resync_state{};
         // The rows a full snapshot of this tick carries, numbered as the
         // snapshots number them (a body new to the numbering gets its number

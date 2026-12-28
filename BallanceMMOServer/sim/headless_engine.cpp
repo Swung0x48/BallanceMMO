@@ -153,6 +153,27 @@ namespace bmmo::sim {
         script_edits::add(*changes_, [this](const std::string& line) { log(line); });
     }
 
+    headless_engine::turn::turn(headless_engine& engine) {
+#ifdef VX_X87_GAME
+        if (engine.entered_) return;
+        owner_ = &engine;
+        previous_ = IVP_X87_Control::current();
+        had_selection_ = IVP_X87_Control::is_explicit();
+        IVP_X87_Control::set(engine.control_);
+        engine.entered_ = true;
+#endif
+    }
+
+    headless_engine::turn::~turn() {
+#ifdef VX_X87_GAME
+        if (!owner_) return;
+        owner_->control_ = IVP_X87_Control::current();
+        owner_->entered_ = false;
+        if (had_selection_) IVP_X87_Control::set(previous_);
+        else IVP_X87_Control::reset();
+#endif
+    }
+
     std::unique_ptr<headless_engine> headless_engine::create(const engine_options& options,
                                                              std::string& error) {
         error.clear();
@@ -163,6 +184,7 @@ namespace bmmo::sim {
             return nullptr;
         }
         std::unique_ptr<headless_engine> engine(new headless_engine);
+        const auto active = engine->enter();
         engine->options_ = options;
         engine->options_.game_root = root;
         // Step CMAP: a relative custom-map path names a file relative to the caller's directory, not Bin's.
@@ -233,6 +255,7 @@ namespace bmmo::sim {
     }
 
     headless_engine::~headless_engine() {
+        const auto active = enter();
         if (context_) {
             // No Reset before: that puts the level back to its start, for a next Play. ClearAll destroys every object.
             context_->ClearAll();
@@ -255,6 +278,7 @@ namespace bmmo::sim {
     }
 
     bool headless_engine::load_composition(std::string& error) {
+        const auto active = enter();
         error.clear();
         CKPathManager* paths = context_->GetPathManager();
         XString resolved(options_.composition.c_str());
@@ -355,6 +379,7 @@ namespace bmmo::sim {
     }
 
     bool headless_engine::tick(std::string& error) {
+        const auto active = enter();
         error.clear();
         if (!context_->IsPlaying()) {
             const CKERROR played = context_->Play();
@@ -386,6 +411,7 @@ namespace bmmo::sim {
     bool headless_engine::tick_debug(
             const std::function<void(const std::string&, const std::string&, const std::string&, int)>& on_step,
             std::string& error) {
+        const auto active = enter();
         error.clear();
         if (!context_->IsPlaying()) context_->Play();
         time_->SetTimeScaleFactor(1.0f);
@@ -453,6 +479,7 @@ namespace bmmo::sim {
     }
 
     void headless_engine::request_level(int level) {
+        const auto active = enter();
         // TASX: the x87 model's game-thread precision starts every level at 24 bits (the client mod does the same
         // at its map load, bridge v35), before the level's first body.
         if (CKIpionManager* manager = physics()) manager->ResetGamePrecision();
@@ -544,6 +571,7 @@ namespace bmmo::sim {
     }
 
     bool headless_engine::load_level(int level, std::string& error) {
+        const auto active = enter();
         error.clear();
         if (reset_precision_on_load_)
             if (CKIpionManager* manager = physics()) manager->ResetGamePrecision();   // TASX, as request_level
