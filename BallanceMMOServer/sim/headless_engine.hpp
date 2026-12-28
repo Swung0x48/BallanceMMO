@@ -82,6 +82,7 @@ namespace bmmo::sim {
         void set_frame_ms(float ms) { frame_ms_ = ms; }
         // FALSE keeps the "Random" block the engine's own while a level loads (design 9.10 patches it by default).
         void set_random_patch(bool on) { random_patch_ = on; }
+        void file_loaded();   // called by the context after every file
         // load_level resets the x87 model to 24 bits (BMMO hosts do at every level load, TASX).  FALSE keeps the
         // process's state, as the 2002 game does (24 bits only until the process's first hull, then 64): a TAS replay
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.

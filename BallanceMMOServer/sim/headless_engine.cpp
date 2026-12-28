@@ -118,6 +118,22 @@ namespace bmmo::sim {
             }
             return CK_OK;
         }
+
+        // Tells the engine when a file was loaded: after its blocks' load callbacks, before any of its scripts runs.
+        class load_watch: public CKBaseManager {
+        public:
+            load_watch(CKContext* context, headless_engine& engine)
+                    : CKBaseManager(context, CKGUID(0x6b1d2f43, 0x51c0a7e9), const_cast<CKSTRING>("BMMO Load Watch")), engine_(engine) {
+                context->RegisterNewManager(this);
+            }
+            CKDWORD GetValidFunctionsMask() override { return CKMANAGER_FUNC_PostLoad; }
+            CKERROR PostLoad() override {
+                engine_.file_loaded();
+                return CK_OK;
+            }
+        private:
+            headless_engine& engine_;
+        };
     }
 
     std::unique_ptr<headless_engine> headless_engine::create(const engine_options& options,
@@ -163,6 +179,8 @@ namespace bmmo::sim {
         CKContext* context = engine->context_;
         context->SetVirtoolsVersion(CK_VIRTOOLS_DEV, 0x2000043);
         context->SetInterfaceMode(FALSE, log_redirect, engine.get());
+
+        new load_watch(context, *engine);   // the context's from here on
 
         engine->time_ = context->GetTimeManager();
         if (!engine->time_ || !context->GetRenderManager() || !context->GetMessageManager()
@@ -326,13 +344,20 @@ namespace bmmo::sim {
         }
         // Deterministic "Random" block (design 9.10 / Part B): reroutes the
         // Random blocks inside the trafo explosion scripts once Balls.nmo
-        // has been loaded by the boot scripts.  tick() repeats this while a
-        // level is still loading; cheap (SetFunction only on a mismatch), and
+        // has been loaded by the boot scripts.  file_loaded() repeats this
+        // after every file (SetFunction only on a mismatch), and
         // reset_session_clock repeats it at every anchor anyway.
         const int patched = bmmo::physics::install_random_block(context_);
         if (patched >= 0) log("random block: " + std::to_string(patched) + " instances patched");
         else log("random block: no \"Random\" prototype registered");
         return true;
+    }
+
+    // The "Random" block instances a file brought (design 9.10): base.cmo's own are caught by finish_load.
+    void headless_engine::file_loaded() {
+        if (!random_patch_) return;
+        const int patched = bmmo::physics::install_random_block(context_);
+        if (patched > 0) log("random block: " + std::to_string(patched) + " instances patched");
     }
 
     void headless_engine::drain_player_commands() {
@@ -356,16 +381,6 @@ namespace bmmo::sim {
         time_->SetTimeScaleFactor(1.0f);
         time_->SetMinimumDeltaTime(frame_ms);
         time_->SetMaximumDeltaTime(frame_ms);
-        // Re-patch the "Random" block instances while a level is still
-        // loading (design 9.10): base.cmo's own instances are already caught
-        // by finish_load, this catches whatever a level's file adds, before
-        // its scripts get a chance to draw from it.  Stops once
-        // Gameplay_Ingame is active so a long session does not keep scanning
-        // every object every tick.
-        if (random_patch_ && !bmmo::game::script_active(context_, "Gameplay_Ingame")) {
-            const int patched = bmmo::physics::install_random_block(context_);
-            if (patched > 0) log("random block: " + std::to_string(patched) + " instances patched");
-        }
         advance_level_request();
         const CKERROR processed = context_->Process();
         if (processed != CK_OK) {
