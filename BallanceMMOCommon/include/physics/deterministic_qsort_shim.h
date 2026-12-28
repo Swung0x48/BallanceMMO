@@ -15,8 +15,8 @@
 
 #include <stdlib.h>
 
-#include "XDeterministicSort.h"
+#include "XSort.h"
 
-#define qsort(base, num, width, comp) XDeterministicQSort((base), (num), (width), (comp))
+#define qsort(base, num, width, comp) XSort((base), (num), (width), (comp))
 
 #endif
