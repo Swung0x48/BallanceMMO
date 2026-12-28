@@ -202,6 +202,9 @@ namespace bmmo::sim {
         // Paths: mirror the Player (composition directory for data, plus the
         // conventional Textures and Sounds folders).
         CKPathManager* paths = context->GetPathManager();
+#ifdef __ANDROID__
+        paths->SetProjectRoots(root.string().c_str(), root.string().c_str());
+#endif
         add_path(paths, DATA_PATH_IDX, root);
         add_path(paths, DATA_PATH_IDX, root / "3D Entities");
         add_path(paths, BITMAP_PATH_IDX, root / "Textures");
