@@ -135,6 +135,7 @@ if (BMMO_BUILD_SIM)
             sim/unwatched_blocks.cpp sim/unwatched_blocks.h
             sim/script_notify_stats.cpp sim/script_notify_stats.h
             sim/script_image.cpp sim/script_image.hpp sim/ck_script_image.cpp sim/ck_script_image.h
+            sim/dump.cpp sim/dump.hpp sim/links_ck2.cpp
             sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
             sim/studio_rand.cpp sim/studio_rand.h
             sim/null_managers.cpp sim/null_managers.hpp
