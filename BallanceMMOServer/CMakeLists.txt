@@ -134,6 +134,7 @@ if (BMMO_BUILD_SIM)
             sim/headless_engine.cpp sim/headless_engine.hpp
             sim/unwatched_blocks.cpp sim/unwatched_blocks.h
             sim/script_notify_stats.cpp sim/script_notify_stats.h
+            sim/script_image.cpp sim/script_image.hpp sim/ck_script_image.cpp sim/ck_script_image.h
             sim/studio_snapshot.cpp sim/studio_snapshot.h sim/studio_ck_state.cpp sim/studio_ck_state.h
             sim/studio_rand.cpp sim/studio_rand.h
             sim/null_managers.cpp sim/null_managers.hpp
@@ -184,6 +185,7 @@ if (BMMO_BUILD_SIM)
     # savestate carries (sim/studio_rand.h, forced into the engine and building-block libraries; the generator is the
     # UCRT's, so the stream is unchanged). The libraries are made in other directories, hence the TARGET checks.
     target_include_directories(BallanceMMOSim PRIVATE
+            "${CMAKE_CURRENT_LIST_DIR}/sim"
             "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/RenderEngine/include"
             "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_Toolbox_RT"
             "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_ParticleSystems_RT")
