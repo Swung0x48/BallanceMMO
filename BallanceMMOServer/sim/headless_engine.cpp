@@ -158,6 +158,7 @@ namespace bmmo::sim {
 #ifdef VX_X87_GAME
         if (engine.entered_) return;
         owner_ = &engine;
+        ivp_set_fpu_control_word_callbacks(VxGetFPUControlWord, VxSetFPUControlWord);
         previous_ = IVP_X87_Control::current();
         had_selection_ = IVP_X87_Control::is_explicit();
         IVP_X87_Control::set(engine.control_);
