@@ -5,6 +5,9 @@
 
 #if RECK2_HOST_API_AVAILABLE
 #include <reck2/CKBehaviorRuntime.h>
+#if RECK2_HOST_API_VERSION >= 0x00010001u && __has_include("CKScriptProfile.h")
+#include "CKScriptProfile.h"
+#endif
 #if (RECK2_HOST_API_VERSION >> 16) != 1
 #error "The adapter requires version 1"
 #endif
@@ -340,6 +343,20 @@ unsigned complete(unsigned needs, const Say &say) {
     return needs;
 }
 
+#if RECK2_HOST_API_AVAILABLE
+static CKERROR configure_runtime(CKBehaviorRuntimeManager &runtime, CKContext &context, const CKBehaviorOptions &config) {
+#if RECK2_HOST_API_VERSION >= 0x00010001u && __has_include("CKScriptProfile.h")
+    if (const auto *profile = context.GetScriptProfile(); profile && profile->PerBehavior &&
+            CKGetBehaviorRuntime(&context, CKBR_DEBUG)) {
+        CKBehaviorDebugOptions debug(config);
+        debug.countRuns = TRUE;
+        return runtime.Configure(debug);
+    }
+#endif
+    return runtime.Configure(config);
+}
+#endif
+
 std::string GameScripts::configure(CKContext &context, const Options &options, Say say) {
     options_ = options;
     say_ = std::move(say);
@@ -384,7 +401,7 @@ std::string GameScripts::configure(CKContext &context, const Options &options, S
     config.faultEvery = options.fault_every;
     config.passes = passes.data();
     config.count = static_cast<CKDWORD>(passes.size());
-    if (runtime->Configure(config) != CK_OK) return runtime->GetLastErrorText();
+    if (configure_runtime(*runtime, context, config) != CK_OK) return runtime->GetLastErrorText();
     file_ready_ = [runtime](CKSTRING edits) -> std::string {
         if (runtime->FileReady(edits) != CK_OK) return runtime->GetLastErrorText();
         return {};
