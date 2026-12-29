@@ -413,6 +413,17 @@ namespace bmmo::sim {
         resolve_wait_ = std::move(resolve);
     }
 
+    // Only the wait status guarantees that no part of the frame ran yet.
+    bool headless_engine::retry_process(int status, std::string& error) {
+        while (status == wait_status_ && resolve_wait_) {
+            if (!resolve_wait_(error)) return false;
+            status = context_->Process();
+            if (status == CK_OK) return true;
+        }
+        error = "CKContext::Process failed: " + std::to_string(status);
+        return false;
+    }
+
     bool headless_engine::tick(std::string& error) {
         const auto active = enter();
         error.clear();
@@ -428,13 +439,8 @@ namespace bmmo::sim {
         time_->SetMinimumDeltaTime(frame_ms);
         time_->SetMaximumDeltaTime(frame_ms);
         advance_level_request();
-        while (const CKERROR processed = context_->Process()) {
-            if (processed != wait_status_ || !resolve_wait_) {
-                error = "CKContext::Process failed: " + std::to_string(processed);
-                return false;
-            }
-            if (!resolve_wait_(error)) return false;
-        }
+        const CKERROR processed = context_->Process();
+        if (processed != CK_OK && !retry_process(processed, error)) return false;
         if (std::fabs(time_->GetLastDeltaTime() - frame_ms) > 1.0e-4f) {
             error = "behaviour delta drifted from the fixed tick: "
                   + std::to_string(time_->GetLastDeltaTime());

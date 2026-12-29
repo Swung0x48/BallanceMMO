@@ -47,9 +47,7 @@ struct Options {
 class GameScripts {
 public:
     std::string configure(CKContext &context, const Options &options, Say say);
-    std::string attach(bmmo::sim::headless_engine &engine, const Options &options, Say say);
     std::string loaded(CKContext &context, const char *composition = nullptr);
-    std::string before_level(CKContext &context);
 
 private:
     Options options_;
@@ -58,6 +56,10 @@ private:
     bool ready_ = false;
     std::function<std::string(CKSTRING)> file_ready_;
 };
+
+// The engine owns its load callback and the per-file cursor captured by it.
+std::string attach(bmmo::sim::headless_engine &engine, const Options &options, Say say);
+std::string before_level(CKContext &context, const Options &options);
 
 std::vector<std::string> lists_out_of_order(CKContext &context);
 

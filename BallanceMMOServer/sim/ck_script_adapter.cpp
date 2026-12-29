@@ -398,9 +398,12 @@ std::string GameScripts::configure(CKContext &context, const Options &options, S
     return {};
 }
 
-std::string GameScripts::attach(bmmo::sim::headless_engine &engine, const Options &options, Say say) {
-    if (auto error = configure(*engine.context(), options, std::move(say)); !error.empty()) return error;
-    engine.set_load_handler([this](CKContext &context, const char *file) { return loaded(context, file); });
+std::string attach(bmmo::sim::headless_engine &engine, const Options &options, Say say) {
+    GameScripts scripts;
+    if (auto error = scripts.configure(*engine.context(), options, std::move(say)); !error.empty()) return error;
+    engine.set_load_handler([scripts = std::move(scripts)](CKContext &context, const char *file) mutable {
+        return scripts.loaded(context, file);
+    });
     return {};
 }
 
@@ -427,8 +430,8 @@ std::string GameScripts::loaded(CKContext &context, const char *composition) {
     return refused;
 }
 
-std::string GameScripts::before_level(CKContext &context) {
-    if (!options_.legacy) return {};
+std::string before_level(CKContext &context, const Options &options) {
+    if (!options.legacy) return {};
     if (const int edited = bmmo::sim::apply_tas_legacy_edit(&context); edited != bmmo::sim::TAS_LEGACY_SCRIPTS)
         return "tas-legacy: only " + std::to_string(edited) + " of the three explosion scripts have a Set Position block\n";
     return {};

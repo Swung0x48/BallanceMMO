@@ -126,6 +126,7 @@ namespace bmmo::sim {
     private:
         headless_engine();
         bool finish_load(const std::string& resolved_file, std::string& error);
+        bool retry_process(int status, std::string& error);
         void drain_player_commands();
         void advance_level_request();
         // Step CMAP: points Load LevelXX's file prefix at a copy of options_.map_file named as `level`'s slot
