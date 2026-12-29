@@ -4,13 +4,13 @@
 
 #include "CKAll.h"
 #include "CKIpionManager.h"
-#include "CKScriptProfile.h"
+#include "RCKRenderManager.h"
 #include "InterfaceManager.h"
 
 #include "bmmo_headless_plugin_registry.h"
 
-#include "reck2/blocks/changes.hpp"
-#include "script_edits.h"
+#include "CKNewObjects.h"
+#include "GameConfig.h"
 
 #include <physics/physics_state.hpp>
 #include <game/custom_map.hpp>
@@ -23,9 +23,11 @@
 #include <cstring>
 #include <fstream>
 #include <mutex>
-#include <optional>
+#include <utility>
 #include <system_error>
 #include <string_view>
+
+bool EditScript(CKLevel*, const CGameConfig&, const char*);
 
 namespace bmmo::sim {
     namespace {
@@ -142,7 +144,7 @@ namespace bmmo::sim {
             }
             CKDWORD GetValidFunctionsMask() override { return CKMANAGER_FUNC_PostLoad; }
             CKERROR PostLoad() override {
-                engine_.changes().file_loaded(*m_Context);
+                engine_.file_loaded();
                 return CK_OK;
             }
         private:
@@ -150,8 +152,38 @@ namespace bmmo::sim {
         };
     }
 
-    headless_engine::headless_engine(): changes_(std::make_unique<reck2::blocks::Changes>()) {
-        script_edits::add(*changes_, [this](const std::string& line) { log(line); });
+    bool headless_engine::apply_player_edits(CKContext& context, const char* file, int language, bool skip_opening) {
+        CGameConfig config;
+        config.langId = language;
+        config.skipOpening = skip_opening;
+        config.applyHotfix = true;
+        config.fixLifeHud = false;
+        return EditScript(context.GetCurrentLevel(), config, file);
+    }
+
+    headless_engine::headless_engine() {
+        on_load_ = [this, scripts = CKNewObjects(CKCID_BEHAVIOR)](CKContext& context, const char* file) mutable {
+            std::string warning;
+            if (file && !apply_player_edits(context, file, 1, true))
+                warning = "boot script hotfixes were not fully applied";
+            if (options_.explosion_random) {
+                const int count = bmmo::physics::install_random_block(&context, &scripts);
+                if (count < 0) warning += " no Random prototype registered";
+                if (count > 0) log("random block: " + std::to_string(count) + " instances patched");
+            }
+            return warning;
+        };
+    }
+
+    void headless_engine::set_load_handler(load_handler handler) {
+        if (handler) on_load_ = std::move(handler);
+    }
+
+    void headless_engine::file_loaded() {
+        if (composition_loaded_) {
+            const std::string warning = on_load_(*context_, nullptr);
+            if (!warning.empty()) log("warning: " + warning);
+        }
     }
 
     headless_engine::turn::turn(headless_engine& engine) {
@@ -226,8 +258,6 @@ namespace bmmo::sim {
 
         if (auto* interface_manager = InterfaceManager::GetManager(context)) {
             interface_manager->SetPlayerCommandHandler(player_command_handler, engine.get());
-            interface_manager->GetStudioSwitches().screenModeRows = options.screen_mode_rows;
-            interface_manager->GetStudioSwitches().extraX87 = options.extra_x87;
         }
 
         // Paths: mirror the Player (composition directory for data, plus the
@@ -291,8 +321,6 @@ namespace bmmo::sim {
         context_->Reset();
         context_->ClearAll();
 
-        // As CKContext::Load, which this load does not go through.
-        std::optional<CKScriptPartTimer> loading(std::in_place, context_, CKSCRIPTPROFILE_FILES);
         CKFile* file = context_->CreateCKFile();
         if (!file) {
             error = "CreateCKFile failed";
@@ -328,7 +356,6 @@ namespace bmmo::sim {
             error = "LoadFileData failed: " + std::to_string(result);
             return false;
         }
-        loading.reset();
         return finish_load(resolved.CStr(), error);
     }
 
@@ -350,7 +377,8 @@ namespace bmmo::sim {
             error = "composition has no CKLevel: " + resolved_file;
             return false;
         }
-        if (const std::string refused = changes_->composition_loaded(*context_, resolved_file); !refused.empty())
+        composition_loaded_ = true;
+        if (const std::string refused = on_load_(*context_, resolved_file.c_str()); !refused.empty())
             log("warning: " + refused);
         // Ballance TAS Studio (docs/engine.md 9): the render manager's "Default Mat" (the composition load's ClearAll
         // deleted the start-up one) is made now, not at the first draw that needs it, so that a build that draws and

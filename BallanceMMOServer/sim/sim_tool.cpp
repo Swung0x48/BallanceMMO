@@ -50,8 +50,7 @@
 // prop there too) or, with neither, the sector union started by --drop-sector.
 
 #include "headless_engine.hpp"
-#include "reck2/blocks/changes.hpp"
-#include "script_edits.h"
+#include "tas_legacy_edit.hpp"
 #include "trafo_tool.hpp"
 #include "trafo_synth.hpp"
 #include "crash_report.hpp"
@@ -2019,12 +2018,11 @@ namespace {
             std::fprintf(stderr, "--tas: no frames in %s, or no --level\n", args.tas.c_str());
             return 2;
         }
-        engine.changes().choose(script_edits::RANDOM, !args.tas_orig_random);
-        engine.changes().choose(script_edits::LEGACY, args.tas_legacy);
         std::string error;
         for (int i = 0; i < args.boot_ticks; ++i)
             if (!engine.tick(error)) { std::fprintf(stderr, "boot tick failed: %s\n", error.c_str()); return 1; }
-        if (const std::string refused = engine.changes().before_level(*engine.context()); !refused.empty()) std::fprintf(stderr, "tas: %s", refused.c_str());
+        if (args.tas_legacy && bmmo::sim::apply_tas_legacy_edit(engine.context()) != bmmo::sim::TAS_LEGACY_SCRIPTS)
+            std::fprintf(stderr, "tas: legacy edit did not find all three explosion scripts\n");
         engine.set_reset_precision_on_load(args.tas_reset_precision);
         if (!engine.load_level(args.level, error)) { std::fprintf(stderr, "load_level: %s\n", error.c_str()); return 1; }
         for (int i = 0; i < args.tas_offset; ++i)
@@ -10366,6 +10364,7 @@ int main(int argc, char** argv) {
     if (!args.drop_entity.empty()) return run_drop(args);
     if (args.spawn_test > 0) return run_spawn_test(args);
     bmmo::sim::engine_options options;
+    options.explosion_random = args.tas.empty() || !args.tas_orig_random;
     options.game_root = args.root;
     options.map_file = args.map;   // step CMAP
     options.verbose = args.verbose;

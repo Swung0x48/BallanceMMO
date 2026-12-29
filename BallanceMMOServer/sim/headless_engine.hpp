@@ -29,14 +29,13 @@ class CKBeObject;
 class CKDataArray;
 class BtsHostAccess;   // Ballance TAS Studio savestates: the tick count (common patch 0009)
 
-namespace reck2::blocks { class Changes; }
-
 namespace bmmo::sim {
     struct engine_options {
         std::filesystem::path game_root;      // directory containing base.cmo
         std::string composition = "base.cmo";
         int width = 1024;
         int height = 768;
+        bool explosion_random = true;
         bool verbose = false;
         // Ballance TAS Studio (docs/engine.md 10): accuracy switches, applied to the context by create(); the defaults
         // are the Studio's default run.
@@ -103,10 +102,12 @@ namespace bmmo::sim {
         // The behaviour frame's length in ms (0, the default: the session's fixed tick).  A TAS replay sets each
         // frame's own, as TASSupport sets the time manager's delta.
         void set_frame_ms(float ms) { frame_ms_ = ms; }
-        // What is changed of the game's scripts (reCK2, reck2/blocks/changes.hpp): the engine's own edits are in it from the
-        // start (script_edits.h).  A host adds and chooses before load_composition; that and every later file run it, except
-        // for the edits before a level, which are the host's to run.
-        reck2::blocks::Changes& changes() { return *changes_; }
+        // Optional replacement for the default game edits. The first call has
+        // the resolved composition name, each subsequent file passes null.
+        using load_handler = std::function<std::string(CKContext&, const char*)>;
+        static bool apply_player_edits(CKContext& context, const char* file, int language, bool skip_opening);
+        void set_load_handler(load_handler handler);
+        void file_loaded();
         // load_level resets the x87 model to 24 bits (BMMO hosts do at every level load, TASX).  FALSE keeps the
         // world's state across loads (24 bits only until the world's first hull, then 64): a TAS replay
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.
@@ -138,7 +139,8 @@ namespace bmmo::sim {
         void* game_info_ = nullptr;
         uint64_t ticks_ = 0;
         float frame_ms_ = 0.0f;
-        std::unique_ptr<reck2::blocks::Changes> changes_;
+        load_handler on_load_;
+        bool composition_loaded_ = false;
         bool reset_precision_on_load_ = true;
         bool startup_acquired_ = false;
         bmmo::game::level_request level_request_;

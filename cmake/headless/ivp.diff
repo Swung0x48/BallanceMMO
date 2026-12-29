@@ -1,0 +1,280 @@
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_cache_object.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_cache_object.hxx
+@@ -14,6 +14,7 @@
+
+ class IVP_Cache_Object
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Real_Object;
+     friend class IVP_Cache_Object_Manager;
+     friend class IVP_U_Matrix_Cache;
+@@ -45,6 +46,7 @@
+
+ class IVP_Cache_Object_Manager
+ {
++    friend class IVP_BMMO_State;
+     int n_cache_objects;
+     int reuse_loop_index;       // rotates through the array
+     char *cache_objects_buffer; // IVP_Cache_Object
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_clustering_longrange.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_clustering_longrange.hxx
+@@ -50,6 +50,7 @@
+
+ class IVP_OV_Node
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_OV_Tree_Manager;
+     ~IVP_OV_Node();
+
+@@ -71,6 +72,7 @@
+  ********************************************************************************/
+ class IVP_OV_Tree_Manager
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Ray_Solver;
+     friend class IVP_Ray_Solver_Group;
+     friend class IVP_Sphere_Solver;
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_friction.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_friction.hxx
+@@ -116,7 +116,8 @@
+ };
+
+ class IVP_Synapse_Friction
+-{ // sizeof() == 32
++{
++    friend class IVP_BMMO_State; // sizeof() == 32
+ public:
+     IVP_Synapse_Friction *next, *prev; // per object list
+     IVP_Real_Object *l_obj;            // back link to object
+@@ -157,6 +158,7 @@
+ // fast static area
+ class IVP_Contact_Point_Fast_Static
+ {
++    friend class IVP_BMMO_State;
+ protected:
+     IVP_Contact_Point *next_dist_in_friction; // all friction springs in a friction system
+     IVP_Contact_Point *prev_dist_in_friction;
+@@ -179,6 +181,7 @@
+ // add fast dynamics
+ class IVP_Contact_Point_Fast : public IVP_Contact_Point_Fast_Static
+ {
++    friend class IVP_BMMO_State;
+ protected:
+ #ifdef IVP_USE_S_VALS_FOR_PRETENSION
+     IVP_FLOAT s_coords[2]; //
+@@ -208,6 +211,7 @@
+
+ class IVP_Contact_Point : public IVP_Contact_Point_Fast
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Real_Object;
+     friend class IVP_Core;
+     friend class IVP_Friction_Solver;
+@@ -288,6 +292,7 @@
+ // used for union find and easing of friction forces
+ class IVP_Friction_Core_Pair
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Friction_System;
+     friend class IVP_Friction_Sys_Static;
+     friend class IVP_Impact_System;
+@@ -368,6 +373,7 @@
+
+ class IVP_Friction_System : public IVP_Controller_Dependent
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Friction_Core_Pair;
+     friend class IVP_Friction_Solver;
+     friend class IVP_Friction_Hash;
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_sim_unit.cxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_sim_unit.cxx
+@@ -307,6 +307,7 @@
+     sim_unit_movement_type = IVP_MT_NOT_SIM;
+     sim_unit_just_slowed_down = IVP_FALSE;
+     sim_unit_has_fast_objects = IVP_FALSE;
++    next_movement_check = MOVEMENT_CHECK_FIRST;
+     prev_sim_unit = NULL;
+     next_sim_unit = NULL;
+ }
+@@ -1042,7 +1043,10 @@
+             this->sim_unit_clear_movement_check_values();
+         }
+         sim_unit_has_fast_objects = IVP_FALSE;
+-        check_movement_state = es->environment->must_perform_movement_check(); // do not always make movement check
++        const bool due = --next_movement_check <= 0;
++        if (due) next_movement_check = MOVEMENT_CHECK_PERIOD;
++        check_movement_state = es->environment->independent_movement_checks
++            ? (due ? IVP_TRUE : IVP_FALSE) : es->environment->must_perform_movement_check();
+     }
+
+     // controllers are sorted
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_sim_unit.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_intern/ivp_sim_unit.hxx
+@@ -19,6 +19,7 @@
+ //                             and in sim_unit_revive_for_simulation
+ class IVP_Simulation_Unit
+ {
++    friend class IVP_BMMO_State;
+     IVP_Movement_Type sim_unit_movement_type : 8;
+
+ public:
+@@ -31,6 +32,10 @@
+
+     IVP_Vector_of_Cores_2 sim_unit_cores;
+     IVP_U_Vector<IVP_Sim_Unit_Controller_Core_List> controller_cores;
++
++    // A network host can isolate a unit's sleep schedule from unrelated bodies.
++    enum { MOVEMENT_CHECK_FIRST = 10, MOVEMENT_CHECK_PERIOD = 17 };
++    short next_movement_check;
+
+     IVP_Simulation_Unit();
+     ~IVP_Simulation_Unit();
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.cxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.cxx
+@@ -119,6 +119,7 @@
+     mindist_event_timestamp_reference = 0;
+     next_movement_check = 0;
+     movement_check_seed = 1;
++    independent_movement_checks = false;
+     debug_information = NULL;
+     draw_vectors = NULL;
+     integrated_energy_damp = 0.0;
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.hxx
+@@ -138,6 +138,7 @@
+  ********************************************************************************/
+ class IVP_Environment
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Environment_External_Clock;
+     friend class IVP_Simulation_Unit;
+     friend class IVP_Friction_System;
+@@ -407,6 +408,8 @@
+     // A host can order opaque identities without depending on heap addresses.
+     // The default preserves the original client_data pointer comparison.
+     typedef IVP_BOOL (*Client_Data_Compare)(const void *, const void *);
++    bool has_client_data_compare() const { return client_data_compare != 0; }
++    bool independent_movement_checks;
+     void set_client_data_compare(Client_Data_Compare compare) { client_data_compare = compare; }
+     IVP_BOOL client_data_is_less(const void *a, const void *b) const
+     {
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_listener_hull.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_listener_hull.hxx
+@@ -28,6 +28,7 @@
+  ********************************************************************************/
+ class IVP_Listener_Hull
+ {
++    friend class IVP_BMMO_State;
+
+ public:
+     IVP_Listener_Hull() : minlist_index(UINT_MAX) {}
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_mindist.cxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_mindist.cxx
+@@ -452,6 +452,16 @@
+     }
+ }
+
++static int ivp_ball_pair_order(const IVP_Real_Object *a, const IVP_Real_Object *b)
++{
++    int order = strcmp(a->nocoll_group_ident, b->nocoll_group_ident);
++    if (order != 0)
++        return order;
++    const char *name_a = a->get_name() ? a->get_name() : "";
++    const char *name_b = b->get_name() ? b->get_name() : "";
++    return strcmp(name_a, name_b);
++}
++
+ void IVP_Mindist::init_mindist(IVP_Real_Object *pop0, IVP_Real_Object *pop1, const IVP_Compact_Edge *e0, const IVP_Compact_Edge *e1)
+ {
+     IVP_Synapse_Real *syn0 = this->get_synapse(0);
+@@ -466,7 +476,9 @@
+     case IVP_BALL:
+         if (pop0->get_type() == IVP_BALL)
+         {
+-            if (pop0->get_environment()->client_data_is_less(pop0->client_data, pop1->client_data))
++            if (pop0->get_environment()->independent_movement_checks
++                ? ivp_ball_pair_order(pop0, pop1) < 0
++                : pop0->get_environment()->client_data_is_less(pop0->client_data, pop1->client_data))
+             {
+                 IVP_Synapse_Real *synh;
+                 synh = syn0;
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_mindist.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_mindist.hxx
+@@ -39,7 +39,8 @@
+  *	Description:	Synapses are attachments to objects
+  ********************************************************************************/
+ class IVP_Synapse : public IVP_Listener_Hull
+-{ // sizeof() == 32
++{
++    friend class IVP_BMMO_State; // sizeof() == 32
+ public:
+     IVP_Synapse *next, *prev;     // per object, only for exact/invalid synapses
+     IVP_Real_Object *l_obj;       // back link to object
+@@ -180,6 +181,7 @@
+  ********************************************************************************/
+ class IVP_Synapse_OO : public IVP_Listener_Hull
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_OO_Watcher;
+     IVP_Real_Object *object;
+     IVP_OO_Watcher *watcher;
+@@ -202,6 +204,7 @@
+  ********************************************************************************/
+ class IVP_OO_Watcher : public IVP_Collision, public IVP_Collision_Delegator
+ {
++    friend class IVP_BMMO_State;
+     IVP_Synapse_OO synapses[2];
+     IVP_U_FVector<IVP_Collision> mindists;
+
+@@ -342,6 +345,7 @@
+
+ class IVP_Mindist_Base : public IVP_Collision
+ {
++    friend class IVP_BMMO_State;
+   protected:
+     IVP_COLL_TYPE coll_type : 8;
+     unsigned int synapse_sort_flag : 2;
+@@ -408,6 +412,7 @@
+
+ class IVP_Mindist : public IVP_Mindist_Base
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_Mindist_Manager;
+     friend class IVP_Contact_Point;
+     friend class IVP_Mindist_Event_Solver;
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_real_object.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_real_object.hxx
+@@ -81,6 +81,7 @@
+
+ class IVP_Hull_Manager_Base : protected IVP_Hull_Manager_Base_Gradient
+ {
++    friend class IVP_BMMO_State;
+ protected:
+     // Manages a sorted event list of synapses for one Real_Object **/
+     IVP_U_Min_List sorted_synapses;
+@@ -98,6 +99,7 @@
+  *********************************************************************/
+ class IVP_Real_Object_Fast_Static : public IVP_Object
+ {
++    friend class IVP_BMMO_State;
+ protected:
+     class IVP_Controller_Phantom *controller_phantom;
+     class IVP_Synapse_Real *exact_synapses;  // Linked list of all exact synapses, no sphere nor hull.
+@@ -123,6 +125,7 @@
+ // add dynamics
+ class IVP_Real_Object_Fast : public IVP_Real_Object_Fast_Static
+ {
++    friend class IVP_BMMO_State;
+ protected:
+     class IVP_Cache_Object *cache_object; // Intermediate caches
+     IVP_Hull_Manager_Base hull_manager;   // Internal usage
+--- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_utility/ivu_min_list.hxx
++++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_utility/ivu_min_list.hxx
+@@ -31,6 +31,7 @@
+
+ class IVP_U_Min_List
+ {
++    friend class IVP_BMMO_State;
+     friend class IVP_U_Min_List_Enumerator;
+     unsigned short malloced_size;
+     unsigned short free_list;
