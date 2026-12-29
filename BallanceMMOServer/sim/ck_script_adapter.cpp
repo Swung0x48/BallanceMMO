@@ -367,6 +367,21 @@ std::string GameScripts::configure(CKContext &context, const Options &options, S
     const std::string needs = text(options.needs);
     CKBehaviorOptions config{};
     config.needs = needs.c_str();
+    const auto info = runtime->GetRuntimeInfo();
+    CKDWORD required = 0;
+    if (options.kernels) required |= CKBR_KERNELS;
+    if (options.leave_every || options.fault_every) required |= CKBR_TESTS;
+    if (options.fallback == Fallback::Stitch) {
+        required |= CKBR_STITCH;
+        config.fallback = CKBR_STITCH_MISSING;
+    } else if (options.fallback == Fallback::Ask) {
+        required |= CKBR_ASK;
+        config.fallback = CKBR_ASK_HOST;
+    }
+    if ((required & info.features) != required) return "Unsupported behavior options";
+    config.kernels = options.kernels;
+    config.leaveEvery = options.leave_every;
+    config.faultEvery = options.fault_every;
     config.passes = passes.data();
     config.count = static_cast<CKDWORD>(passes.size());
     if (runtime->Configure(config) != CK_OK) return runtime->GetLastErrorText();

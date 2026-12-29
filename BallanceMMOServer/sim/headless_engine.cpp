@@ -408,6 +408,11 @@ namespace bmmo::sim {
             log("ignored player command type " + std::to_string(command.type));
     }
 
+    void headless_engine::set_process_wait(int status, std::function<bool(std::string&)> resolve) {
+        wait_status_ = status;
+        resolve_wait_ = std::move(resolve);
+    }
+
     bool headless_engine::tick(std::string& error) {
         const auto active = enter();
         error.clear();
@@ -423,10 +428,12 @@ namespace bmmo::sim {
         time_->SetMinimumDeltaTime(frame_ms);
         time_->SetMaximumDeltaTime(frame_ms);
         advance_level_request();
-        const CKERROR processed = context_->Process();
-        if (processed != CK_OK) {
-            error = "CKContext::Process failed: " + std::to_string(processed);
-            return false;
+        while (const CKERROR processed = context_->Process()) {
+            if (processed != wait_status_ || !resolve_wait_) {
+                error = "CKContext::Process failed: " + std::to_string(processed);
+                return false;
+            }
+            if (!resolve_wait_(error)) return false;
         }
         if (std::fabs(time_->GetLastDeltaTime() - frame_ms) > 1.0e-4f) {
             error = "behaviour delta drifted from the fixed tick: "

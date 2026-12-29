@@ -30,11 +30,16 @@ std::string text(unsigned needs);
 // With the needs that these bring along, each said with its reason.
 unsigned complete(unsigned needs, const Say &say);
 
+enum class Fallback { Interpret, Stitch, Ask };
+
 struct Options {
     unsigned needs = ALL;
     bool hotfixes = true;
     bool random = true;
     bool legacy = false;
+    Fallback fallback = Fallback::Interpret;
+    bool kernels = false;
+    unsigned leave_every = 0, fault_every = 0;
 };
 
 // Keep alive through the last load. The composition callback comes after the

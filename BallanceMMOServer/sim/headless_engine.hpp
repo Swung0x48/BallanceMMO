@@ -78,6 +78,8 @@ namespace bmmo::sim {
         bool load_composition(std::string& error);
         // Runs exactly one behaviour frame with the fixed delta.
         bool tick(std::string& error);
+        // A wait returned before Process began the frame. Retry only that call.
+        void set_process_wait(int status, std::function<bool(std::string&)> resolve);
         // Same frame, executed block by block through the CK debug stepper;
         // `on_step` sees every executed script/behaviour (diagnostics only).
         bool tick_debug(const std::function<void(const std::string& script, const std::string& block,
@@ -140,6 +142,8 @@ namespace bmmo::sim {
         uint64_t ticks_ = 0;
         float frame_ms_ = 0.0f;
         load_handler on_load_;
+        int wait_status_ = 0;
+        std::function<bool(std::string&)> resolve_wait_;
         bool composition_loaded_ = false;
         bool reset_precision_on_load_ = true;
         bool startup_acquired_ = false;
