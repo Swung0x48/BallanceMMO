@@ -133,6 +133,7 @@ function(bmmo_add_ballanced_headless BALLANCED_ROOT OUT_TARGET)
     if (NOT TARGET libx87::x87)
         add_subdirectory("${_src}/VxMath/deps/libx87" "${CMAKE_CURRENT_BINARY_DIR}/libx87" EXCLUDE_FROM_ALL)
     endif ()
+    set(CKBB_X87_KERNELS "${BMMO_X87_KERNELS}")
     add_subdirectory("${_src}/BuildingBlocks" "${CMAKE_BINARY_DIR}/Ballanced/BuildingBlocks")
 
     # physics_RT constructs IVP objects whose layouts depend on the platform
@@ -153,21 +154,8 @@ function(bmmo_add_ballanced_headless BALLANCED_ROOT OUT_TARGET)
         target_link_libraries(CK2_3DStatic PRIVATE ivp_x87_arithmetic)
         target_link_libraries(TT_Toolbox_RTStatic PRIVATE ivp_x87_arithmetic)
         target_link_libraries(TT_Gravity_RTStatic PRIVATE ivp_x87_arithmetic)
-        # The x87 arithmetic of TT Set Dynamic Position and TT Extra. A library of its own: its proofs hold only for plain
-        # IEEE arithmetic, so its options stand behind, and override, whatever the rest of the build uses.
-        add_library(bmmo_x87_kernels STATIC "${_src}/BuildingBlocks/X87Kernels/x87_kernels.cpp")
-        target_compile_features(bmmo_x87_kernels PRIVATE cxx_std_17)
-        if (MSVC)
-            target_compile_options(bmmo_x87_kernels PRIVATE /fp:precise)
-        else ()
-            target_compile_options(bmmo_x87_kernels PRIVATE "SHELL:-fno-fast-math -ffp-contract=off")   # SHELL: last, even if given before
-        endif ()
-        target_link_libraries(bmmo_x87_kernels PRIVATE VxMathStatic ivp_x87_arithmetic)
-        if (BMMO_X87_KERNELS)
-            target_compile_definitions(bmmo_x87_kernels PRIVATE X87_KERNELS=1)
-        endif ()
-        target_link_libraries(TT_Toolbox_RTStatic PRIVATE bmmo_x87_kernels)
-        target_link_libraries(TT_Gravity_RTStatic PRIVATE bmmo_x87_kernels)
+        # Keep the target name used by tools that link the movement expressions directly.
+        add_library(bmmo_x87_kernels ALIAS CKBBMovementStatic)
         message(STATUS "Building blocks' x87 kernels: ${BMMO_X87_KERNELS}")
     endif ()
     if (WIN32 AND TARGET physics_RTStatic)
