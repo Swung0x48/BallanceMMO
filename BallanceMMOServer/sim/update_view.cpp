@@ -6,12 +6,21 @@
 
 namespace bmmo::sim {
     namespace {
-        // A visible descendant keeps a hidden branch alive unless the hide is hierarchical.
-        // Membership belongs to the subtree, whereas visibility belongs to each entity.
+        // A hidden child can still supply the context membership of its
+        // visible parent. The games here use one render context.
+        bool attached(CK3dEntity* object, CKRenderContext* context) {
+            if (object->IsInRenderContext(context)) return true;
+            for (int i = 0; i < object->GetChildrenCount(); ++i)
+                if (attached(object->GetChild(i), context)) return true;
+            return false;
+        }
+
+        // The parsed prefix contains exactly these children. A visible
+        // descendant keeps a hidden branch alive unless the hide is hierarchical.
         bool parsed(CK3dEntity* object, CKRenderContext* context) {
             const auto flags = object->GetMoveableFlags();
-            if (!(flags & VX_MOVEABLE_VISIBLE) && (flags & VX_MOVEABLE_HIERARCHICALHIDE)) return false;
-            if ((flags & VX_MOVEABLE_VISIBLE) && object->IsInRenderContext(context)) return true;
+            if (flags & VX_MOVEABLE_VISIBLE) return attached(object, context);
+            if (flags & VX_MOVEABLE_HIERARCHICALHIDE) return false;
             for (int i = 0; i < object->GetChildrenCount(); ++i)
                 if (parsed(object->GetChild(i), context)) return true;
             return false;

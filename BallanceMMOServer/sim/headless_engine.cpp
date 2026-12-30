@@ -414,6 +414,15 @@ namespace bmmo::sim {
         return true;
     }
 
+    void headless_engine::finish_tick() {
+        ++ticks_;
+        drain_player_commands();
+        if (options_.present)
+            options_.present(*this);
+        else
+            UpdateViewWithoutDrawing(render_, options_.view);
+    }
+
     void headless_engine::drain_player_commands() {
         auto* interface_manager = InterfaceManager::GetManager(context_);
         if (!interface_manager) return;
@@ -460,10 +469,7 @@ namespace bmmo::sim {
                   + std::to_string(time_->GetLastDeltaTime());
             return false;
         }
-        ++ticks_;
-        drain_player_commands();
-        if (options_.present) options_.present(*this);
-        else if (options_.view != view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
+        finish_tick();
         return true;
     }
 
@@ -503,10 +509,7 @@ namespace bmmo::sim {
             error = "ProcessDebugEnd failed: " + std::to_string(ended);
             return false;
         }
-        ++ticks_;
-        drain_player_commands();
-        if (options_.present) options_.present(*this);
-        else if (options_.view != view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
+        finish_tick();
         return true;
     }
 
