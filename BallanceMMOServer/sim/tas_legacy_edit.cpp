@@ -37,7 +37,12 @@ namespace bmmo::sim {
                 }
                 link->SetInBehaviorIO(nop_out);
                 link->SetOutBehaviorIO(nop_in);
+#ifdef BTS_CK2_REFERENCE
+                // CK2 keeps the redirected links in the graph. Object dumps expose their order.
+                ++i;
+#else
                 script->RemoveSubBehaviorLink(link);
+#endif
                 ++relinked;
             }
             std::fprintf(stderr, "tas: legacy: %s Set Position removed (%d links)\n", name, relinked);
