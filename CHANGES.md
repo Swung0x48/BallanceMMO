@@ -1,0 +1,22 @@
+# BallanceMMO for reCK2
+
+`reck2` shares BallanceMMO's headless simulation with reCK2 and TAS Studio. We compared it with our main line, Swung0x48/BallanceMMO `x87-soft` at [`34a692125b55`](https://github.com/Swung0x48/BallanceMMO/commit/34a692125b55d2647950a0cd5fe8c6f9454a859d) on 2026-12-30. The integration needs downstream libraries. The general cleanup could go back to `x87-soft`, but we have kept it here while reCK2 is unfinished.
+
+## Integration
+
+| Change | Use and effect on game results |
+| --- | --- |
+| Script adapter | The reCK2 adapter is a build option, off by default. Standalone runs use CK's interpreter. With `RECK2_HOST_API_AVAILABLE`, Studio can skip unneeded graphics, sound, camera updates or random draws. Gameplay and requested outputs should stay the same. A wait retries only `Process` to avoid advancing twice. |
+| Game setup | Apply player fixes and patch new explosion scripts at load time. Studio and SimTool share the legacy replay edit that bypasses Set Position in three explosion scripts. This can change where pieces fly compared with the original game. |
+| Studio state | Save input, silent sound sources and random state for replay. Creating the default material early aligns object IDs across rendered and headless runs. Screen mode counts and x87 precision can affect IDs and pickup timing. |
+| Physics and rollback | Rollback, the plugin and SimTool share physics_RT snapshots. SimTool checks that a ball follows the same path after loading a snapshot. Public CK2 calls restore script order and values without extra writes. |
+| Standalone build | The exporter pins engine sources and patches physics for session callbacks, forces and collisions. Multiplayer mode can change sleep timing and ball contact order. VxMath sorting, shared x87 settings and checked arithmetic aim to preserve the game's rounding and hull order. |
+
+## General cleanup
+
+- Worlds taking turns on one thread share a fixed game directory but keep separate precision, movement checks and random streams. Each should play as it would alone. The earlier proposal [#13](https://github.com/Swung0x48/BallanceMMO/pull/13) needed matching library changes and closed without merging.
+- Skip unchanged keys and the final redundant reset, set both Android project roots and load Windows symbols only for backtraces. These save work or fix file lookup without changing gameplay.
+
+## Upstream changes missing here
+
+None. This branch contains the full `x87-soft` history.
