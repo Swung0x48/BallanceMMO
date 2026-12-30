@@ -160,8 +160,7 @@ const saving kTable[] = {
     {PICTURE, work{[](CKContext *context) { context->SetLoadBitmapData(FALSE); }}},   // the contents of picture files
     // No graphics card draws the meshes: their triangles are not put in the order its cache likes best.
     {PICTURE, work{[](CKContext *context) { context->GetRenderManager()->SetRenderOptions(const_cast<CKSTRING>("VertexCache"), 0); }}},
-    // Of a particle only what is left of its life is kept. It is born, ages and dies with the same random draws, so every
-    // particle block ends in the same frame.
+    // Keep lifetimes and random draws. A host can request sprite bounds as well.
     {PICTURE, work{[](CKContext *context) { ParticleManager::GetManager(context)->SetUnseen(TRUE, TRUE); }}},
     // What is under the mouse. Only Push Button and Drag'n'Drop ask, and who sees no picture points at nothing.
     {PICTURE, work{[](CKContext *context) {
@@ -405,6 +404,10 @@ std::string GameScripts::configure(CKContext &context, const Options &options, S
 std::string attach(bmmo::sim::headless_engine &engine, const Options &options, Say say) {
     GameScripts scripts;
     if (auto error = scripts.configure(*engine.context(), options, std::move(say)); !error.empty()) return error;
+#if RECK2_HOST_API_AVAILABLE
+    if (auto *particles = ParticleManager::GetManager(engine.context()); particles && particles->IsUnseen())
+        particles->SetKeepSpriteBounds(engine.view_mode() != bmmo::sim::view_update::off);
+#endif
     engine.set_load_handler([scripts = std::move(scripts)](CKContext &context, const char *file) mutable {
         return scripts.loaded(context, file);
     });
