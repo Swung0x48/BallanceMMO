@@ -50,8 +50,12 @@ namespace bmmo::sim {
         // A pure simulation has no view. Opt in before loading for camera
         // and pickup feedback, or for all transforms before presentation.
         view_update view = view_update::off;
+        // A presenter owns the draw decision and handles any skipped frames.
+        void (*present)(class headless_engine&) = nullptr;
         std::function<void(const std::string&)> log;  // optional sink
     };
+
+    void UpdateViewWithoutDrawing(CKRenderContext* context, engine_options::view_update mode);
 
     class headless_engine {
     public:
@@ -119,6 +123,8 @@ namespace bmmo::sim {
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.
         void set_reset_precision_on_load(bool on) { reset_precision_on_load_ = on; }
 
+        engine_options::view_update view_mode() const { return options_.view; }
+        CKRenderContext* render_context() const { return render_; }
         uint64_t ticks() const { return ticks_; }
         CKContext* context() const { return context_; }
         CKTimeManager* time_manager() const { return time_; }
@@ -130,7 +136,6 @@ namespace bmmo::sim {
     private:
         headless_engine();
         bool finish_load(const std::string& resolved_file, std::string& error);
-        bool update_view(std::string& error);
         bool retry_process(int status, std::string& error);
         void drain_player_commands();
         void advance_level_request();

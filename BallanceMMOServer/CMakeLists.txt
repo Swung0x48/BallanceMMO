@@ -134,6 +134,7 @@ if (BMMO_BUILD_SIM)
             sim/headless_engine.cpp sim/headless_engine.hpp
             sim/tas_legacy_edit.cpp sim/tas_legacy_edit.hpp
             sim/null_managers.cpp sim/null_managers.hpp
+            sim/update_view.cpp
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/ball_navigation.cpp"
             sim/physics_world.cpp sim/physics_world.hpp
             sim/session_runner.cpp sim/session_runner.hpp
