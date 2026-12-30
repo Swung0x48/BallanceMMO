@@ -2,13 +2,15 @@
 // See physics/physics_rt_api.h for the contract; the work is done by the
 // shared physics_state.cpp, which the headless server links directly.
 
+#include "PhysicsSDK.h"
+
 #include <physics/physics_rt_api.h>
 #include <physics/physics_state.hpp>
 #include "PhysicsSnapshotState.h"
 #include <physics/ball_navigation.hpp>
 
-#include "CKGlobals.h"
 #include "CKIpionManager.h"
+#include "VxWindowFunctions.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -876,7 +878,9 @@ namespace {
 
     // v38 (TASX): the x87 model's game-thread precision at a level load.
     void api_reset_game_precision(void* manager) {
-        if (manager) static_cast<CKIpionManager*>(manager)->ResetGamePrecision();
+#if defined(IVP_X87_ARITHMETIC) && IVP_X87_ARITHMETIC != 0
+        if (manager) VxSetBaseFPUControlWord();
+#endif
     }
 
     // v25: the spawn ghost (step SPGH).

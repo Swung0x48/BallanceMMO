@@ -1,6 +1,7 @@
+#include "PhysicsSDK.h"
+
 #include <physics/ball_navigation.hpp>
 
-#include "CKAll.h"
 #include "CKInputManager.h"
 #include "CKIpionManager.h"
 #include "PhysicsCallback.h"

@@ -1,8 +1,11 @@
+#include "PhysicsSDK.h"
+
 #include <physics/physics_state.hpp>
 #include <physics/callback_queue_plan.hpp>
 
-#include "CKAll.h"
+#if __has_include("CKNewObjects.h")
 #include "CKNewObjects.h"
+#endif
 
 #include "CKIpionManager.h"
 #include "PhysicsCallback.h"
@@ -3609,14 +3612,22 @@ namespace bmmo::physics {
         if (!context) return -1;
         if (!CKGetPrototypeFromGuid(kRandomBlockGuid)) return -1;   // Logics is not registered
         int patched = 0;
-        CKNewObjects all(CKCID_BEHAVIOR);
-        (scripts ? *scripts : all).Each(context, [&patched](CKObject* object) {
+        const auto visit = [&patched](CKObject* object) {
             CKBehavior* behavior = CKBehavior::Cast(object);
             if (!behavior || behavior->GetParent() || !behavior->GetName()) return;
             for (const char* script: kExplosionScripts)
                 if (std::strcmp(behavior->GetName(), script) == 0)
                     patched += patch_random_blocks(behavior) + patch_explosion_placement(behavior);
-        });
+        };
+#if __has_include("CKNewObjects.h")
+        CKNewObjects all(CKCID_BEHAVIOR);
+        (scripts ? *scripts : all).Each(context, visit);
+#else
+        // The retail SDK exposes only the complete behavior list.
+        const int count = context->GetObjectsCountByClassID(CKCID_BEHAVIOR);
+        const CK_ID* ids = context->GetObjectsListByClassID(CKCID_BEHAVIOR);
+        for (int i = 0; i < count; ++i) visit(context->GetObject(ids[i]));
+#endif
         return patched;
     }
 

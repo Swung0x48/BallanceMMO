@@ -31,6 +31,9 @@ set(IVP_INCLUDE_QHULL ON CACHE BOOL "" FORCE)
 set(IVP_INCLUDE_GEOMPACK ON CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF)
 include("${CMAKE_CURRENT_LIST_DIR}/PhysicsX87.cmake")
+if (NOT TARGET libx87::x87 AND NOT BMMO_PHYSICS_X87 STREQUAL "OFF")
+    add_subdirectory("${_bmmo_bb}/../VxMath/deps/libx87" "${CMAKE_CURRENT_BINARY_DIR}/libx87" EXCLUDE_FROM_ALL)
+endif ()
 add_subdirectory("${_bmmo_bb}" "${CMAKE_BINARY_DIR}/Ballanced/BuildingBlocks")
 if (NOT TARGET physics_RT)
     message(FATAL_ERROR "the Ballanced building-block tree did not define physics_RT")
@@ -47,11 +50,17 @@ target_include_directories(physics_RT PRIVATE
         "${_bmmo_root}/BallanceMMOCommon/include"
         "${_bmmo_bb}/physics_RT"
         ${_bmmo_ivp_dirs})
+# Use the SDK's ABI headers first. The scalar math helpers come from the engine.
+get_target_property(_bmmo_imported_sdk CK2 IMPORTED)
+if (_bmmo_imported_sdk)
+    get_target_property(_bmmo_sdk_headers CK2 INTERFACE_INCLUDE_DIRECTORIES)
+    target_include_directories(physics_RT SYSTEM PRIVATE "${_bmmo_sdk_headers}" "${_bmmo_bb}/../VxMath/include")
+endif ()
 include("${CMAKE_CURRENT_LIST_DIR}/BuildId.cmake")
 bmmo_add_build_id(physics_RT)
 if (WIN32)
     # Same platform defines the IVP libraries use (object layouts depend on them).
-    target_compile_definitions(physics_RT PRIVATE WIN32 _WINDOWS)
+    target_compile_definitions(physics_RT PRIVATE WIN32 _WINDOWS WIN32_LEAN_AND_MEAN NOMINMAX)
 endif ()
 include("${CMAKE_CURRENT_LIST_DIR}/PhysicsFloatingPoint.cmake")
 bmmo_apply_physics_fp_flags_to_all(physics_RT)
