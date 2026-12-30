@@ -23,5 +23,9 @@ cmake -S SOURCE -B BUILD -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build BUILD --target BallanceMMOSimTool
 ```
 
+To compile the optional script adapter, pass `-DCK_ENABLE_SCRIPT_ADAPTER=ON`
+and supply the reCK2 host API package or its `reCK2::HostAPI` target.
+Selecting a different implementation of the script classes is a separate build choice.
+
 Studio assembles a separate player, including its random redirect and snapshot sources.
 Use one recipe per output directory.

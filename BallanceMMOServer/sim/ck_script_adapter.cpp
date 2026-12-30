@@ -59,9 +59,13 @@ int work_when_triggered(const CKBehaviorContext &context) {
 bool text_shown(const CKBehaviorContext &) { return true; }
 bool shadow(const CKBehaviorContext &context) { return context.CurrentRenderContext && context.Behavior->GetTarget(); }
 bool sky(const CKBehaviorContext &context) {   // its entity goes when the script is deactivated: restart, quit
+#if __has_include("studio_host.h")
     BtsSkyImage image;
     BtsSkyGet(context.Behavior, &image);
     return image.entity != 0;
+#else
+    return false;   // Without Studio's snapshot access, let the block run.
+#endif
 }
 bool proximity(const CKBehaviorContext &context) {
     CKBehavior *block = context.Behavior;

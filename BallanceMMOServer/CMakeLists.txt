@@ -148,6 +148,18 @@ if (BMMO_BUILD_SIM)
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/include/config"
             "${BMMO_PLAYER_SRC_DIR}" "${BMMO_PLAYER_GENERATED_DIR}")
     target_link_libraries(BallanceMMOSim PUBLIC ${BMMO_HEADLESS_TARGET} bmmo_zstd)
+    option(CK_ENABLE_SCRIPT_ADAPTER "Use the optional CK behavior runtime API" OFF)
+    if (CK_ENABLE_SCRIPT_ADAPTER)
+        if (NOT TARGET reCK2::HostAPI)
+            find_package(reCK2 CONFIG REQUIRED)
+        endif ()
+        target_link_libraries(BallanceMMOSim PRIVATE reCK2::HostAPI)
+    endif ()
+    # Studio also uses the load edits with CK's own interpreter.
+    if (CK_ENABLE_SCRIPT_ADAPTER OR EXISTS "${CMAKE_CURRENT_LIST_DIR}/sim/studio_host.cpp")
+        target_sources(BallanceMMOSim PRIVATE sim/ck_script_adapter.cpp)
+        target_include_directories(BallanceMMOSim PRIVATE "${BMMO_PLAYER_SRC_DIR}/../../BuildingBlocks/TT_ParticleSystems_RT")
+    endif ()
     # The bridge reads IVP classes whose layout the macro
     # changes - engine change #5 adds the per-unit movement-check countdown to
     # IVP_Simulation_Unit - so it is compiled under the same macro as the IVP
@@ -177,7 +189,6 @@ if (BMMO_BUILD_SIM)
     if (EXISTS "${CMAKE_CURRENT_LIST_DIR}/sim/studio_host.cpp")
         target_include_directories(BallanceMMOSim PRIVATE
                 "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_Toolbox_RT"
-                "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks/TT_ParticleSystems_RT"
                 "${CMAKE_CURRENT_LIST_DIR}/../submodule/Ballanced/Source/BuildingBlocks")
         foreach (_bts_target IN ITEMS CK2Static ParameterOperationsStatic 3DTransStatic BuildingBlocksAddons1Static
                 CamerasStatic CharactersStatic CollisionStatic ControllersStatic GridsStatic InterfaceStatic LightsStatic
