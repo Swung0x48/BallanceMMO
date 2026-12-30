@@ -2917,10 +2917,18 @@ namespace bmmo::game {
         static bool is_opaque(CKParameter* parameter) {
             if (!parameter) return true;
             const CKGUID guid = parameter->GetGUID();
+            // These local buffers contain values and object IDs only.
+            if (guid == CKPGUID_VOIDBUF) {
+                auto* block = CKBehavior::Cast(parameter->GetOwner());
+                if (block && block->IsUsingFunction() &&
+                    block->GetPrototypeGuid() == CKGUID(0x7f0517c2, 0x52cc76bb) && block->GetLocalParameter(0) == parameter)
+                    return false; // TT Simple Shadow
+                return true;
+            }
             // A 2D curve (a block's progression curve) serializes with bytes
             // that differ from one process to the next; it is an input, never
             // state, and with it in the capture two runs' scripts never agree.
-            return guid == CKPGUID_POINTER || guid == CKPGUID_OBJECTARRAY || guid == CKPGUID_VOIDBUF
+            return guid == CKPGUID_POINTER || guid == CKPGUID_OBJECTARRAY
                 || guid == CKPGUID_2DCURVE;
         }
 
@@ -2960,7 +2968,7 @@ namespace bmmo::game {
             if (!get_u32(in, pos, size) || pos + size > in.size()) return fail(error, "truncated parameter bytes");
             // A size the parameter does not have now is a graph the capture
             // did not see: leave the value alone rather than write past it -
-            // except a string, which changes length with what it holds (step
+            // except a plain local buffer or a string that changes length (step
             // RO1, resize_parameter below).
             //
             // Written through the buffer, never with SetValue: on an output
@@ -2978,6 +2986,8 @@ namespace bmmo::game {
             if (parameter && !is_opaque(parameter)) {
                 if (parameter->GetDataSize() == static_cast<int>(size)) {
                     if (void* buffer = parameter->GetWriteDataPtr()) std::memcpy(buffer, in.data() + pos, size);
+                } else if (size > 0 && parameter->GetGUID() == CKPGUID_VOIDBUF) {
+                    parameter->SetValue(in.data() + pos, static_cast<int>(size));
                 } else if (size > 0 && resize_strings() && parameter->GetGUID() == CKPGUID_STRING) {
                     if (resize_parameter(parameter, in.data() + pos, static_cast<int>(size))) ++last_restore().strings_resized;
                 }
