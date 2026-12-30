@@ -31,6 +31,7 @@ class BtsHostAccess;   // Ballance TAS Studio savestates: the tick count (common
 
 namespace bmmo::sim {
     struct engine_options {
+        enum class view_update { off, score_positions, full };
         std::filesystem::path game_root;      // directory containing base.cmo
         std::string composition = "base.cmo";
         int width = 1024;
@@ -46,6 +47,9 @@ namespace bmmo::sim {
         // instead of the slot's own file - the slot still picks the ball, music and sky (game/custom_map.hpp).
         // Empty: the slot's file.  Fixed for the engine's life.
         std::filesystem::path map_file;
+        // A pure simulation has no view. Opt in before loading for camera
+        // and pickup feedback, or for all transforms before presentation.
+        view_update view = view_update::off;
         std::function<void(const std::string&)> log;  // optional sink
     };
 
@@ -126,6 +130,7 @@ namespace bmmo::sim {
     private:
         headless_engine();
         bool finish_load(const std::string& resolved_file, std::string& error);
+        bool update_view(std::string& error);
         bool retry_process(int status, std::string& error);
         void drain_player_commands();
         void advance_level_request();

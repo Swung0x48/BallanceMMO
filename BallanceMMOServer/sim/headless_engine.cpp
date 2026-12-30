@@ -1,3 +1,7 @@
+#if __has_include("CKViewUpdate.h")
+#include "CKViewUpdate.h"
+#endif
+
 #include "VxFPUControlWord.h"
 #include "headless_engine.hpp"
 #include "null_managers.hpp"
@@ -424,6 +428,31 @@ namespace bmmo::sim {
         return false;
     }
 
+#if __has_include("CKViewUpdate.h")
+    // TT Extra reads the position relative to the parent for each of the
+    // six orbiting sprites. Ball0 is the center. The suffix names a copy.
+    static bool score_position(CKObject* sprite) {
+        const char* name = sprite->GetName();
+        constexpr std::string_view prefix = "P_Extra_Point_Ball";
+        if (!name || !std::string_view(name).starts_with(prefix)) return false;
+        const char digit = name[prefix.size()];
+        return digit >= '1' && digit <= '6';
+    }
+#endif
+
+    bool headless_engine::update_view(std::string& error) {
+#if __has_include("CKViewUpdate.h")
+        const bool positions = options_.view == engine_options::view_update::score_positions && options_.map_file.empty();
+        const CKERROR status = CKUpdateView(render_, positions ? CK_VIEW_LOCAL_POSITIONS : CK_VIEW_FULL,
+                                            positions ? score_position : nullptr);
+        if (status == CK_OK) return true;
+        error = "CKUpdateView failed: " + std::to_string(status);
+#else
+        error = "This renderer cannot update the view between frames";
+#endif
+        return false;
+    }
+
     bool headless_engine::tick(std::string& error) {
         const auto active = enter();
         error.clear();
@@ -446,6 +475,7 @@ namespace bmmo::sim {
                   + std::to_string(time_->GetLastDeltaTime());
             return false;
         }
+        if (options_.view != engine_options::view_update::off && !update_view(error)) return false;
         ++ticks_;
         drain_player_commands();
         return true;
@@ -487,6 +517,7 @@ namespace bmmo::sim {
             error = "ProcessDebugEnd failed: " + std::to_string(ended);
             return false;
         }
+        if (options_.view != engine_options::view_update::off && !update_view(error)) return false;
         ++ticks_;
         drain_player_commands();
         return true;

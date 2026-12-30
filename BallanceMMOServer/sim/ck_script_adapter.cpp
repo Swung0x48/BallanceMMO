@@ -213,7 +213,7 @@ const struct {
 } kNeeds[] = {{"picture", PICTURE}, {"sound", SOUND}, {"camera", CAMERA}, {"random", RANDOM}},
   kNames[] = {
     {"nothing", 0},
-    {"client", ALL}, {"timeline", CAMERA | RANDOM}, {"simulation", RANDOM}, {"replay", 0},
+    {"client", ALL}, {"timeline", CAMERA | RANDOM}, {"simulation", 0}, {"replay", 0},
 };
 
 // Who draws from the shared sequence, beside particles: two blocks, and a parameter operation.
