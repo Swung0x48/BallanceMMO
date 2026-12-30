@@ -1,10 +1,10 @@
 # Clone             Revision                                  Location below Ballanced
 Ballanced           0b9b65a031658d01f7ab921482e7a1646429dbeb  .
 NeMo2               ead3819bbb55d5cf958d6e13ae21ac7445aca157  Source/NeMo2
-CK2                 2009f1cfa5adc422c676aeba6da674e160eda5af  Source/CK2
+CK2                 744d0bad79a3ee12929844693c5f0367da464634  Source/CK2
 VxMath              1c6499df3f6a7cbdb468bbea5b9e834df39fe183  Source/VxMath
-BuildingBlocks      68ee7016bcb54f0b339689d2e3fc1824bdad073e  Source/BuildingBlocks
-physics_RT          977b81dd728efb81625a4ed281277388274c5b6d  Source/BuildingBlocks/physics_RT
+BuildingBlocks      3355a6ffc47d5e55d4217e7a02f074399c7a0a60  Source/BuildingBlocks
+physics_RT          49e5c2e50bf1d659691b0906c037c786520b22bc  Source/BuildingBlocks/physics_RT
 ivp                 10ec3d293375210519733dc0165cbe89deb30481  Source/BuildingBlocks/physics_RT/ivp
 RenderEngine        59b2f76a8ec4358fd178047facf2c379f24301c3  Source/RenderEngine
 Player              b0453a77976cf364dd18f6d4c33b977789edc543  Source/Player

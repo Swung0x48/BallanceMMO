@@ -1,10 +1,13 @@
 #include "null_managers.hpp"
 
 #include "CKAll.h"
+#include "snapshot_adapter.hpp"
+#include "CKTimeStep.h"
 
 #include <algorithm>
 #include <cstring>
 #include <new>
+#include <memory>
 #include <vector>
 
 namespace bmmo::sim {
@@ -51,7 +54,11 @@ namespace bmmo::sim {
             {CKKEY_W, "W"}, {CKKEY_A, "A"}, {CKKEY_S, "S"}, {CKKEY_D, "D"},
         };
 
-        class null_input_manager final : public CKInputManager {
+        class null_input_manager final : public CKInputManager
+#if BMMO_CK_SNAPSHOTS
+            , public device_state
+#endif
+        {
         public:
             explicit null_input_manager(CKContext* context)
                 : CKInputManager(context, const_cast<CKSTRING>(kNullInputName)) {
@@ -69,6 +76,12 @@ namespace bmmo::sim {
                 return CKMANAGER_FUNC_PreProcess | CKMANAGER_FUNC_PostProcess;
             }
             CKERROR PreProcess() override {
+                // Deliver the recorded step with the input. CKTimeManager has
+                // already sampled the clock. The headless engine sets unit scale
+                // and both limits to the step, so this is also the raw delta.
+                auto& time = *m_Context->m_TimeManager;
+                CKSetLastDeltaTimeFree(time, time.GetLastDeltaTime());
+
                 // Nearly always no key has changed, and then none is toggled.
                 if (std::memcmp(keys_, previous_, sizeof(keys_)) == 0) {
                     std::memset(toggled_, 0, sizeof(toggled_));
@@ -155,6 +168,17 @@ namespace bmmo::sim {
             }
 
         private:
+#if BMMO_CK_SNAPSHOTS
+            CKSTRING state(record io) override {
+                io.field(keys_);
+                io.field(previous_);
+                io.field(toggled_);
+                io.field(repetition_);
+                io.field(paused_);
+                io.field(cursor_);
+                return io.valid ? nullptr : "keyboard state";
+            }
+#endif
             unsigned char keys_[256];
             unsigned char previous_[256];
             bool toggled_[256];
@@ -168,12 +192,19 @@ namespace bmmo::sim {
             CK_WAVESOUND_TYPE type = CK_WAVESOUND_BACKGROUND;
             CKWaveSoundSettings settings{};
             CKWaveSound3DSettings settings_3d{};
-            std::vector<CKBYTE> bytes;
+            // Instances share immutable samples. Lock detaches before exposing
+            // a writable span, including when replay creates many instances.
+            std::shared_ptr<std::vector<CKBYTE>> bytes;
+            bool locked = false;
             int play_position = 0;
             CKBOOL playing = FALSE;
         };
 
-        class null_sound_manager final : public CKSoundManager {
+        class null_sound_manager final : public CKSoundManager
+#if BMMO_CK_SNAPSHOTS
+            , public device_state
+#endif
+        {
         public:
             explicit null_sound_manager(CKContext* context)
                 : CKSoundManager(context, const_cast<CKSTRING>(kNullSoundName)) {
@@ -188,7 +219,7 @@ namespace bmmo::sim {
                 source->format = *format;
                 source->type = flags;
                 try {
-                    source->bytes.resize(bytes);
+                    source->bytes = std::make_shared<std::vector<CKBYTE>>(bytes);
                 } catch (...) {
                     delete source;
                     return nullptr;
@@ -197,7 +228,18 @@ namespace bmmo::sim {
             }
             void* DuplicateSource(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
-                return source ? new (std::nothrow) silent_source(*source) : nullptr;
+                if (!source) return nullptr;
+                auto* copy = new (std::nothrow) silent_source(*source);
+                if (copy && source->locked) {
+                    try {
+                        copy->bytes = std::make_shared<std::vector<CKBYTE>>(*source->bytes);
+                        copy->locked = false;
+                    } catch (const std::bad_alloc&) {
+                        delete copy;
+                        return nullptr;
+                    }
+                }
+                return copy;
             }
             void ReleaseSource(void* source) override { delete static_cast<silent_source*>(source); }
             void Play(CKWaveSound* sound, void* raw, CKBOOL) override {
@@ -212,7 +254,7 @@ namespace bmmo::sim {
             void Pause(CKWaveSound*, void* raw) override { InternalPause(raw); }
             void SetPlayPosition(void* raw, int position) override {
                 if (auto* source = static_cast<silent_source*>(raw))
-                    source->play_position = std::clamp(position, 0, static_cast<int>(source->bytes.size()));
+                    source->play_position = std::clamp(position, 0, static_cast<int>(source->bytes->size()));
             }
             int GetPlayPosition(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
@@ -236,22 +278,33 @@ namespace bmmo::sim {
             }
             int GetWaveSize(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
-                return source ? static_cast<int>(source->bytes.size()) : 0;
+                return source ? static_cast<int>(source->bytes->size()) : 0;
             }
             CKERROR Lock(void* raw, CKDWORD write_cursor, CKDWORD count, void** ptr1, CKDWORD* bytes1,
                          void** ptr2, CKDWORD* bytes2, CK_WAVESOUND_LOCKMODE) override {
                 auto* source = static_cast<silent_source*>(raw);
                 if (!source || !ptr1 || !bytes1) return CKERR_INVALIDPARAMETER;
-                const CKDWORD size = static_cast<CKDWORD>(source->bytes.size());
+                const CKDWORD size = static_cast<CKDWORD>(source->bytes->size());
                 if (write_cursor > size) return CKERR_INVALIDPARAMETER;
+                if (source->bytes.use_count() > 1) {
+                    try {
+                        source->bytes = std::make_shared<std::vector<CKBYTE>>(*source->bytes);
+                    } catch (const std::bad_alloc&) {
+                        return CKERR_OUTOFMEMORY;
+                    }
+                }
+                source->locked = true;
                 const CKDWORD first = std::min(count, size - write_cursor);
-                *ptr1 = source->bytes.data() + write_cursor;
+                *ptr1 = source->bytes->data() + write_cursor;
                 *bytes1 = first;
-                if (ptr2) *ptr2 = first < count ? source->bytes.data() : nullptr;
+                if (ptr2) *ptr2 = first < count ? source->bytes->data() : nullptr;
                 if (bytes2) *bytes2 = first < count ? std::min(count - first, size) : 0;
                 return CK_OK;
             }
-            CKERROR Unlock(void*, void*, CKDWORD, void*, CKDWORD) override { return CK_OK; }
+            CKERROR Unlock(void* raw, void*, CKDWORD, void*, CKDWORD) override {
+                if (raw) static_cast<silent_source*>(raw)->locked = false;
+                return CK_OK;
+            }
             void SetType(void* raw, CK_WAVESOUND_TYPE type) override {
                 if (auto* source = static_cast<silent_source*>(raw)) source->type = type;
             }
@@ -327,6 +380,75 @@ namespace bmmo::sim {
             }
 
         private:
+#if BMMO_CK_SNAPSHOTS
+            static void source(record& io, null_sound_source& s) {
+                io.transfer(s.exists);
+                io.transfer(s.type);
+                io.transfer(s.play_position);
+                io.transfer(s.playing);
+                io.transfer(s.format.wFormatTag);
+                io.transfer(s.format.nChannels);
+                io.transfer(s.format.nSamplesPerSec);
+                io.transfer(s.format.nAvgBytesPerSec);
+                io.transfer(s.format.nBlockAlign);
+                io.transfer(s.format.wBitsPerSample);
+                io.transfer(s.format.cbSize);
+                io.transfer(s.settings);
+                io.transfer(s.settings_3d);
+            }
+
+            CKSTRING state(record io) override {
+                io.field(listener_);
+                io.field(m_ListenerEntity);
+                io.field(m_BufferSize);
+                io.field(m_OldListenerPos);
+                // A playing instance borrows the original wave's source.
+                // Resolve by wave ID even when the same sample occurs twice.
+                auto* ck = m_Context;
+                const auto& waves = ck->GetObjectListByType(CKCID_WAVESOUND, TRUE);
+                int count = waves.Size();
+                if (!io.transfer(count) || count != waves.Size()) return "wave set changed";
+                for (int i = 0; i < count; ++i) {
+                    auto* w = static_cast<CKWaveSound*>(waves[i]);
+                    if (w->m_Source && static_cast<silent_source*>(w->m_Source)->locked)
+                        return "wave sample buffer locked";
+                    CK_ID key = w->GetID();
+                    if (!io.transfer(key) || key != w->GetID()) return "wave order changed";
+                    null_sound_source data{};
+                    if (io.writer) null_sound_source_get(w->m_Source, data);
+                    source(io, data);
+                    if (!io.valid || bool(w->m_Source) != bool(data.exists)) return "wave source changed";
+                    if (io.loading && !null_sound_source_set(w->m_Source, data)) return "wave state";
+                }
+                std::vector<null_sound_minion> instances;
+                if (io.writer) save_minions(instances);
+                int n = static_cast<int>(instances.size());
+                if (!io.transfer(n) || n < 0 || (io.reader && n > int(io.reader->Remaining() / sizeof(CK_ID))))
+                    return "sound instance count";
+                instances.resize(n);
+                for (auto& x : instances) {
+                    CK_ID key = 0;
+                    if (io.writer)
+                        for (int i = 0; i < count; ++i)
+                            if (static_cast<CKWaveSound*>(waves[i])->m_Source == x.original_source) {
+                                key = waves[i]->GetID();
+                                break;
+                            }
+                    if (!io.transfer(key) || !CKIsChildClassOf(ck->GetObject(key), CKCID_WAVESOUND))
+                        return "missing original wave";
+                    x.original_source = static_cast<CKWaveSound*>(ck->GetObject(key))->m_Source;
+                    io.transfer(x.entity);
+                    io.transfer(x.original_sound);
+                    io.transfer(x.position);
+                    io.transfer(x.direction);
+                    io.transfer(x.old_position);
+                    io.transfer(x.time_stamp);
+                    source(io, x.source);
+                    if (!io.valid || !x.original_source) return "sound instance state";
+                }
+                return !io.loading || load_minions(instances) ? nullptr : "sound instance restore";
+            }
+#endif
             CKListenerSettings listener_{};
         };
 

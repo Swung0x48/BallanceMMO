@@ -1,14 +1,3 @@
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/DeleteCollisionSurfaces.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/DeleteCollisionSurfaces.cpp
-@@ -83,3 +83,8 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_DeleteCollisionSurfaces(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new DeleteCollisionSurfacesCallback(man, beh);
-+}
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/Physicalize.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/Physicalize.cpp
 @@ -123,6 +123,8 @@
@@ -56,143 +45,16 @@
 
          return CKBR_ACTIVATENEXTFRAME;
      }
-@@ -248,3 +250,8 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_BallJoint(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsBallJointCallback(man, beh);
-+}
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsBuoyancy.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsBuoyancy.cpp
-@@ -260,3 +260,8 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_Buoyancy(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsBuoyancyCallback(man, beh);
-+}
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsCollisionDetection.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsCollisionDetection.cpp
-@@ -253,4 +253,9 @@
- };
-
-+PhysicsCallback *BmmoMakeCallback_CollisionDetection(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsCollDetectionCallback(man, beh);
-+}
-+
- int PhysicsCollDetection(const CKBehaviorContext &behcontext)
- {
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsContinuousContact.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsContinuousContact.cpp
-@@ -285,4 +285,9 @@
- };
-
-+PhysicsCallback *BmmoMakeCallback_ContinuousContact(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsContinuousContactCallback(man, beh);
-+}
-+
- int PhysicsContinuousContact(const CKBehaviorContext &behcontext)
- {
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsForce.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsForce.cpp
-@@ -114,6 +114,9 @@
-
-     IVP_CONTROLLER_PRIORITY get_controller_priority() { return IVP_CP_ACTUATOR; };
-
-+    const char *get_controller_name() { return m_Name[0] ? m_Name : IVP_Controller_Independent::get_controller_name(); }
-+    void SetBehavior(CK_ID id) { snprintf(m_Name, sizeof(m_Name), "rt:force/%u", (unsigned)id); }
-+    char m_Name[32] = "";
-     IVP_Core *m_Core;
-     IVP_U_Point m_Position;
-     IVP_U_Float_Point m_Force;
-@@ -194,7 +197,10 @@
-         }
-
-         PhysicsControllerForce *controller = new PhysicsControllerForce(obj, pos, force);
-+        controller->SetBehavior(beh->GetID());
+@@ -207,5 +207,7 @@
+         PhysicsControllerForce *controller = new PhysicsControllerForce(obj, pos, force, beh->GetID());
          beh->SetLocalParameterValue(0, &controller);
 +        if (m_IpionManager->m_ForceObserver)
 +            m_IpionManager->m_ForceObserver(obj, &force, &pos, m_IpionManager->m_ProcessingQueuedCallbacks > 0);
 
          return 1;
      }
-@@ -267,3 +273,58 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_Force(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsForceCallback(man, beh);
-+}
-+
-+extern "C" int BmmoPhysicsForceBlockState(CKBehavior *beh, int *exists, double pos[3], double force[3])
-+{
-+    if (!beh || !exists || !pos || !force)
-+        return 0;
-+    PhysicsControllerForce *controller = NULL;
-+    beh->GetLocalParameterValue(0, &controller);
-+    *exists = controller ? 1 : 0;
-+    for (int k = 0; k < 3; ++k)
-+    {
-+        pos[k] = controller ? controller->m_Position.k[k] : 0.0;
-+        force[k] = controller ? controller->m_Force.k[k] : 0.0;
-+    }
-+    return 1;
-+}
-+
-+extern "C" int BmmoPhysicsForceBlockRestore(CKBehavior *beh, int exists, const double pos[3], const double force[3])
-+{
-+    if (!beh || !pos || !force)
-+        return 0;
-+    PhysicsControllerForce *controller = NULL;
-+    beh->GetLocalParameterValue(0, &controller);
-+    if (!exists)
-+    {
-+        if (controller)
-+        {
-+            delete controller;
-+            controller = NULL;
-+            beh->SetLocalParameterValue(0, &controller);
-+        }
-+        return 1;
-+    }
-+    if (controller)
-+    {
-+        controller->m_Position.set(pos[0], pos[1], pos[2]);
-+        controller->m_Force.set(force[0], force[1], force[2]);
-+        return 1;
-+    }
-+    CK3dEntity *ent = (CK3dEntity *)beh->GetTarget();
-+    CKIpionManager *man = CKIpionManager::GetManager(beh->GetCKContext());
-+    PhysicsObject *po = (ent && man) ? man->GetPhysicsObject(ent) : NULL;
-+    if (!po || !po->m_RealObject)
-+        return 0;
-+    IVP_U_Point p(pos[0], pos[1], pos[2]);
-+    IVP_U_Point f(force[0], force[1], force[2]);
-+    controller = new PhysicsControllerForce(po->m_RealObject, p, f);
-+    controller->SetBehavior(beh->GetID());
-+    beh->SetLocalParameterValue(0, &controller);
-+    return 1;
-+}
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsHinge.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsHinge.cpp
-@@ -209,3 +209,8 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_Hinge(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsHingeCallback(man, beh);
-+}
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsWakeUp.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsWakeUp.cpp
 @@ -67,7 +67,7 @@
@@ -204,95 +66,43 @@
 
          return 1;
      }
-@@ -94,3 +94,8 @@
-     beh->ActivateOutput(0, TRUE);
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_WakeUp(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsWakeUpCallback(man, beh);
-+}
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSlider.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSlider.cpp
-@@ -207,3 +207,8 @@
-
-     return CKBR_OK;
- }
-+
-+PhysicsCallback *BmmoMakeCallback_Slider(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsSliderCall(man, beh);
-+}
---- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSpring.cpp
-+++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSpring.cpp
-@@ -168,4 +168,9 @@
- };
-
-+PhysicsCallback *BmmoMakeCallback_Spring(CKIpionManager *man, CKBehavior *beh)
-+{
-+    return new PhysicsSpringCall(man, beh);
-+}
-+
- int SetPhysicsSpring(const CKBehaviorContext &behcontext)
- {
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.cpp
-@@ -238,6 +238,14 @@
+@@ -238,6 +239,13 @@
      m_HasPhysicsCalls = 0;
      m_PhysicalizeCalls = 0;
      m_DePhysicalizeCalls = 0;
 +    m_KeepLevelBodies = 0;
-+    m_CurrentCreate = NULL;
 +    m_KeepLevelBodiesExcept = 0;
 +    m_ScriptWakeupObserver = NULL;
 +    m_ConstraintObserver = NULL;
 +    m_ForceObserver = NULL;
 +    m_ProcessingQueuedCallbacks = 0;
-+    m_BmmoPhysics = 0;
++    m_IndependentMovementChecks = 0;
      m_HasPhysicsTime = 0.0f;
      m_DePhysicalizeTime = 0.0f;
      field_FC = 0.0f;
-@@ -515,6 +523,18 @@
-         return CKERR_INVALIDPARAMETER;
-
-     VxVector scale;
-+    const PhysicsCreateParams createParams = {
-+        target, convexCount, convexes, ballCount, ballPositions, ballRadii, concaveCount, concaves, ballRadius,
-+        collisionSurface, shiftMassCenter, fixed, material, mass, collisionGroup, startFrozen, enableCollision,
-+        autoCalcMassCenter, linearSpeedDampening, rotSpeedDampening};
-+    struct CreateParamsScope
-+    {
-+        CKIpionManager *manager;
-+        const PhysicsCreateParams *previous;
-+        ~CreateParamsScope() { manager->m_CurrentCreate = previous; }
-+    } createParamsScope = {this, m_CurrentCreate};
-+    m_CurrentCreate = &createParams;
-+
-     target->GetScale(&scale);
-
-     IVP_Real_Object *obj = NULL;
-@@ -842,5 +862,11 @@
+@@ -855,5 +868,11 @@
  }
  #endif
 
-+void CKIpionManager::SetBmmoPhysics(CKBOOL on)
++void CKIpionManager::SetIndependentMovementChecks(CKBOOL on)
 +{
-+    m_BmmoPhysics = on != FALSE;
-+    if (m_Environment) m_Environment->independent_movement_checks = m_BmmoPhysics != 0;
++    m_IndependentMovementChecks = on != FALSE;
++    if (m_Environment) m_Environment->independent_movement_checks = m_IndependentMovementChecks != 0;
 +}
 +
  void CKIpionManager::CreateEnvironment()
  {
-@@ -865,6 +891,7 @@
+@@ -878,6 +897,7 @@
  #if PHYSICS_RT_STABLE_ENTITY_ORDER
      // The native object allocator does not preserve the original relationship
      // between object identity and address. Sphere contacts must use identity.
-+    m_Environment->independent_movement_checks = m_BmmoPhysics != 0;
++    m_Environment->independent_movement_checks = m_IndependentMovementChecks != 0;
      m_Environment->set_client_data_compare(EntityIdentityLess);
  #endif
 
-@@ -991,6 +1018,23 @@
+@@ -1008,6 +1028,23 @@
              UpdateObjectWorldMatrix(obj);
          }
      }
@@ -318,51 +128,17 @@
  void CKIpionManager::ResetSimulationClock()
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
-@@ -135,6 +135,31 @@
-     void SetLookupTimingOutsideProfiling(CKBOOL enabled) { m_TimeUnprofiledLookups = enabled; }
-     void RemovePhysicsObject(CK3dEntity *entity);
-
-+    struct PhysicsCreateParams
-+    {
-+        CK3dEntity *target;
-+        int convexCount;
-+        CKMesh **convexes;
-+        int ballCount;
-+        VxVector *ballPositions;
-+        float *ballRadii;
-+        int concaveCount;
-+        CKMesh **concaves;
-+        float ballRadius;
-+        CKSTRING collisionSurface;
-+        VxVector *shiftMassCenter;
-+        CKBOOL fixed;
-+        IVP_Material *material;
-+        float mass;
-+        CKSTRING collisionGroup;
-+        CKBOOL startFrozen;
-+        CKBOOL enableCollision;
-+        CKBOOL autoCalcMassCenter;
-+        float linearSpeedDampening;
-+        float rotSpeedDampening;
-+    };
-+    const PhysicsCreateParams *m_CurrentCreate;
-+
-     int CreatePhysicsObjectOnParameters(CK3dEntity *target, int convexCount, CKMesh **convexes,
-                                         int ballCount, VxVector *ballPositions, float *ballRadii,
-                                         int concaveCount, CKMesh **concaves, float ballRadius,
-@@ -208,8 +233,11 @@
-     void AddCollisionSurface(const char *name, IVP_SurfaceManager *collisionSurface,
-                              IVP_Compact_Surface *compactSurface);
+@@ -256,6 +256,9 @@
 
      // Remove one named surface and release its owned geometry.
      CKBOOL RemoveCollisionSurface(const char *name);
-+    void SetBmmoPhysics(CKBOOL on);
++    void SetIndependentMovementChecks(CKBOOL on);
 +    void NotifyScriptWakeup(IVP_Real_Object *object);
 +    void WakeUpFromScript(IVP_Real_Object *object);
      void DeleteCollisionSurfaces();
      void DeletePrivateCollisionSurface(CK_ID owner);
      void DeletePrivateCollisionSurfaces();
-@@ -271,6 +300,21 @@
+@@ -319,6 +322,21 @@
      float field_FC;
      float field_104;
      PhysicsObjectTable m_PhysicsObjects;
@@ -375,7 +151,7 @@
 +    void (*m_ConstraintObserver)(IVP_Real_Object *reference, IVP_Real_Object *attached, int deferred);
 +    void (*m_ForceObserver)(IVP_Real_Object *object, const IVP_U_Point *force_ws, const IVP_U_Point *pos_cs, int deferred);
 +    int m_ProcessingQueuedCallbacks;
-+    int m_BmmoPhysics;
++    int m_IndependentMovementChecks;
 +
 +    CKBOOL KeepsBodyOf(CK_ID id) const
 +    {
@@ -394,106 +170,10 @@
      for (int i = 0; i < 3; ++i)
      {
          Batch batch;
-@@ -133,6 +134,7 @@
+@@ -133,5 +134,6 @@
          }
          m_Batches = batch.previous;
      }
 +    --m_IpionManager->m_ProcessingQueuedCallbacks;
      UpdateHasCallbacks();
  }
-
-@@ -147,3 +149,94 @@
-         delete callback;
-     UpdateHasCallbacks();
- }
-+
-+PhysicsCallback *BmmoMakeCallback_Force(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_WakeUp(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_CollisionDetection(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_BallJoint(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_Hinge(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_Slider(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_Spring(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_Buoyancy(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_ContinuousContact(CKIpionManager *man, CKBehavior *beh);
-+PhysicsCallback *BmmoMakeCallback_DeleteCollisionSurfaces(CKIpionManager *man, CKBehavior *beh);
-+
-+// The callback the block's own function would queue, constructed - not
-+// executed and not queued - keyed by the block's prototype (the files'
-+// SetGuid lines).  NULL for any other prototype.
-+extern "C" void *BmmoPhysicsCallbackMake(CKIpionManager *man, CKBehavior *beh)
-+{
-+    if (!man || !beh)
-+        return NULL;
-+    static const struct
-+    {
-+        CKDWORD d1, d2;
-+        PhysicsCallback *(*make)(CKIpionManager *, CKBehavior *);
-+    } kMakers[] = {
-+        {0x56e20c57, 0x0b926068, BmmoMakeCallback_Force},
-+        {0x38b851b5, 0x72ca74ac, BmmoMakeCallback_WakeUp},
-+        {0x7435488d, 0x201d1188, BmmoMakeCallback_CollisionDetection},
-+        {0x5e624f0a, 0x35160450, BmmoMakeCallback_BallJoint},
-+        {0x41cd3653, 0x0de60c1d, BmmoMakeCallback_Hinge},
-+        {0x2973360e, 0x23d31aa7, BmmoMakeCallback_Slider},
-+        {0x24a06a3a, 0x07100fce, BmmoMakeCallback_Spring},
-+        {0x2c015f2b, 0x5b147512, BmmoMakeCallback_Buoyancy},
-+        {0x199e4cf1, 0x545a78fe, BmmoMakeCallback_ContinuousContact},
-+        {0x53bf75aa, 0x770c7021, BmmoMakeCallback_DeleteCollisionSurfaces},
-+    };
-+    const CKGUID guid = beh->GetPrototypeGuid();
-+    for (size_t i = 0; i < sizeof(kMakers) / sizeof(kMakers[0]); ++i)
-+    {
-+        if (guid.d1 == kMakers[i].d1 && guid.d2 == kMakers[i].d2)
-+            return kMakers[i].make(man, beh);
-+    }
-+    return NULL;
-+}
-+
-+static void BmmoPhysicsCallbackRecount(PhysicsCallbackContainer *queue)
-+{
-+    queue->m_HasCallbacks = FALSE;
-+    for (int k = 0; k < 3; ++k)
-+    {
-+        if (queue->m_Callbacks[k].len() != 0)
-+        {
-+            queue->m_HasCallbacks = TRUE;
-+            break;
-+        }
-+    }
-+}
-+
-+// One entry out of the PreSimulate queue (remove_at keeps the order of the
-+// rest), not deleted.  NULL when there is no such entry.
-+extern "C" void *BmmoPhysicsCallbackDetach(CKIpionManager *man, int slot, int index)
-+{
-+    PhysicsCallbackContainer *queue = man ? man->m_PreSimulateCallbacks : NULL;
-+    if (!queue || slot < 0 || slot >= 3 || index < 0 || index >= queue->m_Callbacks[slot].len())
-+        return NULL;
-+    PhysicsCallback *pc = queue->m_Callbacks[slot].element_at(index);
-+    queue->m_Callbacks[slot].remove_at(index);
-+    BmmoPhysicsCallbackRecount(queue);
-+    return pc;
-+}
-+
-+// One entry into the PreSimulate queue at `index` (len appends): appended,
-+// then moved down with swap_elems (insert_after cannot insert at 0).  Returns
-+// 1, or 0 for a bad slot or index.
-+extern "C" int BmmoPhysicsCallbackInsert(CKIpionManager *man, int slot, int index, void *cb)
-+{
-+    PhysicsCallbackContainer *queue = man ? man->m_PreSimulateCallbacks : NULL;
-+    if (!queue || !cb || slot < 0 || slot >= 3 || index < 0 || index > queue->m_Callbacks[slot].len())
-+        return 0;
-+    IVP_U_Vector<PhysicsCallback> &cbs = queue->m_Callbacks[slot];
-+    cbs.add((PhysicsCallback *)cb);
-+    for (int j = cbs.len() - 1; j > index; --j)
-+        cbs.swap_elems(j, j - 1);
-+    queue->m_HasCallbacks = TRUE;
-+    return 1;
-+}
-+
-+// An entry made by BmmoPhysicsCallbackMake or detached, deleted (virtual).
-+extern "C" void BmmoPhysicsCallbackFree(void *cb)
-+{
-+    delete (PhysicsCallback *)cb;
-+}

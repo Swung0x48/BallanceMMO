@@ -2,6 +2,7 @@
 #include "headless_engine.hpp"
 #include "null_managers.hpp"
 
+#include "snapshot_adapter.hpp"
 #include "CKAll.h"
 #include "CKIpionManager.h"
 #include "RCKRenderManager.h"
@@ -136,10 +137,18 @@ namespace bmmo::sim {
         }
 
         // Tells the engine when a file was loaded: after its blocks' load callbacks, before any of its scripts runs.
-        class load_watch: public CKBaseManager {
+        class load_watch: public CKBaseManager
+#if BMMO_CK_SNAPSHOTS
+            , public ckbb::Locals
+#endif
+        {
         public:
             load_watch(CKContext* context, headless_engine& engine)
-                    : CKBaseManager(context, CKGUID(0x6b1d2f43, 0x51c0a7e9), const_cast<CKSTRING>("BMMO Load Watch")), engine_(engine) {
+                    : CKBaseManager(context, CKGUID(0x6b1d2f43, 0x51c0a7e9), const_cast<CKSTRING>("BMMO Load Watch"))
+#if BMMO_CK_SNAPSHOTS
+                    , ckbb::Locals(context)
+#endif
+                    , engine_(engine) {
                 context->RegisterNewManager(this);
             }
             CKDWORD GetValidFunctionsMask() override { return CKMANAGER_FUNC_PostLoad; }

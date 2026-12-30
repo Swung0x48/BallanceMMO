@@ -23,15 +23,7 @@
 #include "ParticleGuids.h"
 #include "ParticleManager.h"
 
-// TT Sky's own state, as the snapshots read it (Sky.cpp, BallanceTASStudio's patch 0009).
-struct BtsSkyImage {
-    int exists;
-    float effect;
-    VxMatrix projmat;
-    CK_ID entity, orientation;
-    int is_on;
-};
-void BtsSkyGet(CKBehavior *block, BtsSkyImage *out);
+#include "TT_Gravity_RT/Behaviors/SkyState.h"
 
 namespace host_needs {
 namespace {
@@ -60,8 +52,8 @@ bool text_shown(const CKBehaviorContext &) { return true; }
 bool shadow(const CKBehaviorContext &context) { return context.CurrentRenderContext && context.Behavior->GetTarget(); }
 bool sky(const CKBehaviorContext &context) {   // its entity goes when the script is deactivated: restart, quit
 #if __has_include("studio_host.h")
-    BtsSkyImage image;
-    BtsSkyGet(context.Behavior, &image);
+    SkyImage image;
+    GetSkyImage(context.Behavior, &image);
     return image.entity != 0;
 #else
     return false;   // Without Studio's snapshot access, let the block run.
