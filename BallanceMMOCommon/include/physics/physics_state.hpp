@@ -87,7 +87,7 @@ namespace bmmo::physics {
                             uint32_t& moved, std::string& error);
     void set_event_log_muted(bool muted);
     // v23, the PreSimulate queue (rollback-engine-gaps design 2.2.2, gap Q;
-    // engine change #20).  physics_savestate_common.cpp; see the table entries
+    // engine change #20).  physics_state.cpp; see the table entries
     // of the same names in physics_rt_api.h.  rebuild returns the entries
     // removed (-1: refused, nothing changed), hold the entries held (-1:
     // already holding), unhold the entries put back by the clamp.
@@ -487,8 +487,8 @@ namespace bmmo::physics {
     // sorted by group.  `respawns` false: only a group's first life is a
     // ghost.  enable = false switches it off; `out` then carries the counters
     // as they stood (active false).
-    // The state is a few flags per group (spawn_ghost_record below) that the
-    // IVP savestate carries (physics_savestate.hpp, format 3): a rollback's
+    // The state is a few flags per group (physics_rt::CollisionGroups) that the
+    // IVP savestate carries (format 3): a rollback's
     // restore and the one state transfer (a late join's or a resync's
     // travelling blob) put it back with the world it belongs to.  Every
     // decision reads only the world's own copies, so the server and every
@@ -527,21 +527,6 @@ namespace bmmo::physics {
     // and its step).  True when the group had a record (it is gone now);
     // false when it had none or the rule is off (nothing changed).
     bool spawn_ghost_forget(CKIpionManager* physics, const char* group);
-
-    // One group's spawn ghost state, as the IVP savestate records it.
-    struct spawn_ghost_record {
-        std::string group;
-        uint8_t seen = 0;      // a body of the group was seen at a PSI (its first life began)
-        uint8_t present = 0;   // the group had a body in collision detection at the last PSI
-        uint8_t solid = 0;     // solid (0: a ghost)
-        uint8_t marked = 0;    // a spawn birth was marked since the last PSI
-    };
-    // The state of every group, sorted by group.  False (and `out` empty)
-    // when the rule is off in this world.
-    bool spawn_ghost_record_get(CKIpionManager* physics, std::vector<spawn_ghost_record>& out);
-    // Replaces the state (a restore); nothing when the rule is off.  An
-    // empty list is a world before any body was seen.
-    void spawn_ghost_record_set(CKIpionManager* physics, const std::vector<spawn_ghost_record>& in);
 
     // ---- bridge API v26 (step OWG): the own ball's player group before its
     // birth tick's PSIs ----

@@ -43,7 +43,7 @@ namespace bmmo::session {
         // off, the binding is what it was before (the legacy retail path,
         // which is refused since step B9DX and gets nothing new).
         bool physics_globals = false;
-        uint32_t savestate_flags = 0;              // bmmo::physics::SAVESTATE_* bits for set_savestate
+        uint32_t savestate_flags = 0;              // BMMO_PHYSICS_SAVESTATE_* bits for set_savestate
         // The record capture's entity lookup scope (rollback_world::
         // capture_scope), installed for a backend that has one.  FULL step
         // SRT2B: the retail backend has it since bridge API v31; the legacy

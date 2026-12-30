@@ -292,7 +292,7 @@ namespace bmmo::game {
         std::map<CK_ID, std::string> force_names_;   // every set's force blocks, selected or not
     };
 
-    // The savestate's controller alias over a registry (physics_savestate.hpp
+    // The savestate's controller alias over a registry (PhysicsSnapshotState.h
     // set_controller_alias; step T3's fix-up): a set's force controller,
     // "rt:force/<block id>" in this world, is "trafo:<player>/<k>" in every
     // world - the k-th force block of that player's copies ("trafo:<p>L<n>/<k>"

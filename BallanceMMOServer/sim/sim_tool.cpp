@@ -8,6 +8,7 @@
 //   BallanceMMOSimTool --root <game dir> --level N --level-at T --explode wood|paper|stone AT_TICK [--ticks N]
 //   BallanceMMOSimTool --root <game dir> --level N --level-at T --restore-at TICK [ENTITY] [--ticks N]
 //   BallanceMMOSimTool --root <game dir> --level N --savestate-check [scene switches] [--ticks N] [--rounds R]
+//   BallanceMMOSimTool --root <game dir> --snapshot-block-check
 //       [--max-depth D] [--seed S] [--savestate-every K] [--savestate-lead L] [--frames] [--legacy-restore]
 //       [--savestate-no-hold] [--savestate-no-ledger] [--queue-trace] [--savestate-trace PATH] [--stop-on-divergence] [--verbose]
 //   BallanceMMOSimTool --root <game dir> --level N --resync-check S B [--resync-arms ERSA] [--resync-stamp SECTOR TICK]
@@ -64,7 +65,7 @@
 #include <game/hull_template.hpp>
 #include <game/script_replay.hpp>
 #include <game/session_host_support.hpp>
-#include <physics/physics_savestate.hpp>
+#include "PhysicsSnapshotState.h"
 #include <physics/outside_controllers.hpp>
 #include <physics/physics_state.hpp>
 #include <session/journal.hpp>
@@ -314,6 +315,7 @@ namespace {
         // scene with contacts) and --savestate-trace appends per-tick and
         // per-round lines to a file for cross-process diffs.
         bool savestate_check = false;
+        bool snapshot_block_check = false;
         // --savestate-diff A B / --savestate-describe FILE: blobs the headless
         // client wrote with --dump-savestate, compared field by field or
         // printed whole - the tool that names the first differing field when
@@ -920,6 +922,7 @@ namespace {
             if (arg == "--tas-movement-check") { if (!(v = next())) return false; out.tas_movement_check = std::atoi(v); continue; }
             if (arg == "--tas-seed") { if (!(v = next())) return false; out.tas_seed = static_cast<unsigned>(std::strtoul(v, nullptr, 10)); continue; }
             if (arg == "--tas-reset-precision") { out.tas_reset_precision = true; continue; }
+            if (arg == "--snapshot-block-check") { out.snapshot_block_check = true; continue; }
             if (arg == "--root") { if (!(v = next())) return false; out.root = v; }
             else if (arg == "--replay") { if (!(v = next())) return false; out.replay = v; }
             else if (arg == "--replay-session") { if (!(v = next())) return false; out.replay_session = v; }
@@ -3171,6 +3174,79 @@ namespace {
         return (ok && !any_nan) ? 0 : 2;
     }
 
+    // Run the registered blocks on a falling ball, with no level scripts to rewind.
+    int snapshot_block_check(bmmo::sim::headless_engine& engine) {
+        auto* ctx = engine.context();
+        auto* manager = engine.physics();
+        if (!manager) return 1;
+        manager->CreateEnvironment();
+        auto* ball = static_cast<CK3dEntity*>(ctx->CreateObject(CKCID_3DOBJECT, "Snapshot ball"));
+        if (!ball) return 1;
+        auto* material = new IVP_Material_Simple(0.4f, 0.5f);
+        if (manager->CreatePhysicsObjectOnParameters(ball, 0, nullptr, 0, nullptr, nullptr, 0, nullptr,
+                1.f, nullptr, nullptr, FALSE, material, 1.f, "Test", FALSE, TRUE, TRUE, 0.1f, 0.1f) != CK_OK) {
+            delete material;
+            return 1;
+        }
+        manager->OwnMaterial(ball, material);
+        auto* slot = ctx->CreateCKParameterLocal("Slot", CKPGUID_INT);
+        int number = 7;
+        if (!slot || slot->SetValue(&number) != CK_OK) return 1;
+        auto block = [&](CKGUID guid) -> CKBehavior* {
+            auto* b = static_cast<CKBehavior*>(ctx->CreateObject(CKCID_BEHAVIOR));
+            if (!b || b->InitFromGuid(guid) != CK_OK || b->SetOwner(ball, FALSE) != CK_OK
+                    || !b->GetFunction() || !b->GetInputParameter(0)
+                    || b->GetInputParameter(0)->SetDirectSource(slot) != CK_OK) return nullptr;
+            return b;
+        };
+        auto* save = block(CKGUID(0x63b7c41d, 0x2e57af98));
+        auto* load = block(CKGUID(0x5d9ab843, 0x77130ec6));
+        auto* release = block(CKGUID(0x3a5486bc, 0x09cd62ef));
+        if (!save || !load || !release) return 1;
+        auto run = [&](CKBehavior* b, const char* failure = nullptr) {
+            CKBehaviorContext call{};
+            call.Context = ctx;
+            call.Behavior = b;
+            for (int i = 0; i < b->GetOutputCount(); ++i) b->ActivateOutput(i, FALSE);
+            b->ActivateInput(0);
+            if (b->GetFunction()(call) != CKBR_OK || b->IsInputActive(0)) return false;
+            if (b == release) return b->IsOutputActive(0) != FALSE;
+            auto* reason = static_cast<const char*>(b->GetOutputParameter(b == save ? 1 : 0)->GetReadDataPtr());
+            if (reason && (failure ? std::strstr(reason, failure) != nullptr : !*reason)
+                    && b->IsOutputActive(failure ? 1 : 0) && !b->IsOutputActive(failure ? 0 : 1)) return true;
+            std::fprintf(stderr, "%s: unexpected output (%s)\n", b->GetName(), reason ? reason : "no string");
+            return false;
+        };
+        manager->Simulate(16.f);
+        if (!run(save)) return 3;
+        int bytes = 0;
+        char reason[256]{};
+        if (save->GetOutputParameterValue(0, &bytes) != CK_OK || bytes <= 0
+                || manager->TakeSnapshot(number, nullptr, 0, reason, sizeof(reason)) != bytes) return 3;
+        std::string error;
+        auto advance = [&](std::vector<uint8_t>& out) {
+            for (int i = 0; i < 12; ++i) manager->Simulate(16.f);
+            return manager->CaptureSnapshot(out, error);
+        };
+        std::vector<uint8_t> first, second;
+        const auto* api = PhysicsRT_GetSnapshotApi(1);
+        std::vector<uint8_t> saved(bytes);
+        if (!api || api->take(manager, number, saved.data(), bytes, reason, sizeof(reason)) != bytes) return 3;
+        if (!advance(first) || first == saved || !run(release) || !run(load, "Unknown")) return 3;
+        if (!api->put(manager, number, saved.data(), bytes, reason, sizeof(reason))
+                || !api->check(manager, number, reason, sizeof(reason))) {
+            std::fprintf(stderr, "snapshot import failed: %s\n", reason);
+            return 3;
+        }
+        if (!run(load) || !advance(second) || first != second) {
+            std::fprintf(stderr, "snapshot continuation failed: %s\n", error.c_str());
+            return 3;
+        }
+        if (!run(release)) return 3;
+        std::printf("snapshot blocks: %d bytes, 12 frames equal, unknown slot reported\n", bytes);
+        return 0;
+    }
+
     // --------------------------------------------------- --savestate-check
     //
     // The IVP savestate's robustness matrix (docs/ivp-savestate-design.md,
@@ -3230,7 +3306,7 @@ namespace {
     //               FAIL round=r anchor=a depth=d tick=t: <what>
     //             (<what> is diff_savestate's line for a blob).  A restore that
     //             returns false ends the check: the world is not guaranteed
-    //             consistent after it (physics_savestate.hpp).
+    //             consistent after it (PhysicsSnapshotState.h).
     //   result    'summary: savestate-check ...' and 'PASS rounds=R failed=0'
     //             (exit 0) or 'FAIL rounds=R failed=F' (exit 3); with
     //             --stop-on-divergence the rounds stop at the first failure.  A
@@ -3470,7 +3546,7 @@ namespace {
     }
 
     std::string blob_difference(const std::vector<uint8_t>& expected, const std::vector<uint8_t>& actual) {
-        std::string line = bmmo::physics::diff_savestate(expected.data(), expected.size(), actual.data(), actual.size());
+        std::string line = physics_rt::DiffSnapshot(expected.data(), expected.size(), actual.data(), actual.size());
         if (line.empty())
             line = "the blobs differ (" + std::to_string(expected.size()) + " vs " + std::to_string(actual.size())
                  + " bytes) but diff_savestate names no field";
@@ -3562,11 +3638,11 @@ namespace {
                 std::fprintf(stderr, "cannot read %s\n", args.savestate_describe.c_str());
                 return 1;
             }
-            if (!bmmo::physics::check_savestate(blob.data(), blob.size(), error)) {
+            if (!physics_rt::CheckSnapshotBytes(blob.data(), blob.size(), error)) {
                 std::fprintf(stderr, "%s: %s\n", args.savestate_describe.c_str(), error.c_str());
                 return 1;
             }
-            std::printf("%s", bmmo::physics::describe_savestate(blob.data(), blob.size()).c_str());
+            std::printf("%s", physics_rt::DescribeSnapshot(blob.data(), blob.size()).c_str());
             return 0;
         }
         std::vector<uint8_t> blobs[2];
@@ -3575,7 +3651,7 @@ namespace {
                 std::fprintf(stderr, "cannot read %s\n", args.savestate_diff[k].c_str());
                 return 1;
             }
-            if (!bmmo::physics::check_savestate(blobs[k].data(), blobs[k].size(), error)) {
+            if (!physics_rt::CheckSnapshotBytes(blobs[k].data(), blobs[k].size(), error)) {
                 std::fprintf(stderr, "%s: %s\n", args.savestate_diff[k].c_str(), error.c_str());
                 return 1;
             }
@@ -3599,9 +3675,10 @@ namespace {
             for (const std::string& id: split(args.outside_blocks))
                 blocks.push_back(static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 10)));
             if (args.outside_blocks.empty()) blocks = bmmo::physics::outside_controllers::default_outside_force_blocks();
-            const bmmo::physics::savestate_named_difference d = bmmo::physics::diff_savestate_named(
+            const physics_rt::SnapshotDifference d = physics_rt::DiffSnapshotControllers(
                     blobs[0].data(), blobs[0].size(), blobs[1].data(), blobs[1].size(), own,
-                    bmmo::physics::outside_controllers::controller_names(blocks), args.ignore_ov, args.max_diff,
+                    bmmo::physics::outside_controllers::controller_names(blocks),
+                    bmmo::physics::outside_controllers::force_only_delta, args.ignore_ov, args.max_diff,
                     args.ignore_order);
             if (!d.named.empty())
                 std::printf("named: %s (%d core(s)): %s\n", bmmo::physics::outside_controllers::kind_name, d.named_cores,
@@ -3617,7 +3694,7 @@ namespace {
             std::printf("identical (%zu bytes)\n", blobs[0].size());
             return 0;
         }
-        const std::string difference = bmmo::physics::diff_savestate(blobs[0].data(), blobs[0].size(), blobs[1].data(),
+        const std::string difference = physics_rt::DiffSnapshot(blobs[0].data(), blobs[0].size(), blobs[1].data(),
                                                                      blobs[1].size(), args.ignore_ov, args.max_diff, args.ignore_order);
         if (difference.empty()) {
             std::printf("identical (%zu bytes)\n", blobs[0].size());
@@ -3921,7 +3998,7 @@ namespace {
         bmmo::session::rollback_binding_options binding_options;
         binding_options.delta_ms = bmmo::session::TICK_DELTA_MS;
         binding_options.savestate = !legacy;
-        binding_options.savestate_flags = bmmo::physics::SAVESTATE_STRICT;
+        binding_options.savestate_flags = physics_rt::SnapshotStrict;
         binding_options.physics_globals = true;   // C3 (step RK1): the clients' rule, as bind_session_world sets it
         // Every selected script whose owner the behaviour manager holds in its
         // pending table or list (state no restore writes back): S2's
@@ -3950,7 +4027,7 @@ namespace {
             if (args.savestate_no_ledger) bmmo::game::script_replay::registrations().clear();   // step RLM's control (FX1: its replayed adds too)
             if (tick == probe_tick) {
                 std::string probe_error;
-                if (!bmmo::physics::get_savestate(physics, restored_blob, probe_error)) capture_error = probe_error;
+                if (!physics->CaptureSnapshot(restored_blob, probe_error)) capture_error = probe_error;
                 // Step FX1: the table as the restore left it (the earlier
                 // replays' pending adds taken back, its own registrations made).
                 if (args.verbose && frames)
@@ -4097,7 +4174,7 @@ namespace {
                 const bool ok = inner_step();
                 std::vector<uint8_t> after;
                 std::string after_error;
-                if (!bmmo::physics::get_savestate(physics, after, after_error)) capture_error = after_error;
+                if (!physics->CaptureSnapshot(after, after_error)) capture_error = after_error;
                 replayed_blobs.push_back(std::move(after));
                 return ok;
             };
@@ -4352,13 +4429,13 @@ namespace {
             held = 0;
             if (!hold_bound) {
                 if (whole) { out = *whole; return true; }
-                return bmmo::physics::get_savestate(physics, out, why);
+                return physics->CaptureSnapshot(out, why);
             }
             held = bmmo::physics::callbacks_hold(physics, executed, why);
             if (held < 0) return false;
             bool ok = true;
             if (held == 0 && whole) out = *whole;
-            else ok = bmmo::physics::get_savestate(physics, out, why);
+            else ok = physics->CaptureSnapshot(out, why);
             std::string put_back_error;
             if (bmmo::physics::callbacks_unhold(physics, put_back_error) != 0) {
                 why = "the outside entries' put-back was clamped (their order changed)";
@@ -4429,8 +4506,8 @@ namespace {
                     }
                 }
             }
-            bmmo::physics::savestate_report report;
-            if (!bmmo::physics::get_savestate(physics, blob, error, &report)) {
+            physics_rt::SnapshotReport report;
+            if (!physics->CaptureSnapshot(blob, error, &report)) {
                 std::fprintf(stderr, "savestate-check: capture failed at tick %u: %s\n", t, error.c_str());
                 return 1;
             }
@@ -4445,7 +4522,7 @@ namespace {
                 ++outside_ticks;
                 outside_max = std::max(outside_max, held);
             }
-            rec.blob_hash = bmmo::physics::hash_savestate(compared.data(), compared.size());
+            rec.blob_hash = physics_rt::HashSnapshot(compared.data(), compared.size());
             rec.blob_size = compared.size();
             blob_max = std::max(blob_max, blob.size());
             contacts_min = std::min(contacts_min, report.contacts);
@@ -4809,9 +4886,9 @@ namespace {
                             remade_dumped = true;
                             const std::string base = args.savestate_trace + ".remade" + std::to_string(r);
                             const bool ok = write_text_file(base + ".expected.txt",
-                                                bmmo::physics::describe_savestate(end_rec.blob.data(), end_rec.blob.size()))
+                                                physics_rt::DescribeSnapshot(end_rec.blob.data(), end_rec.blob.size()))
                                          && write_text_file(base + ".actual.txt",
-                                                bmmo::physics::describe_savestate(live.data(), live.size()));
+                                                physics_rt::DescribeSnapshot(live.data(), live.size()));
                             std::printf("  %s both worlds of round %zu's re-made live world: %s.expected.txt / .actual.txt\n",
                                         ok ? "wrote" : "could not write", r, base.c_str());
                         }
@@ -4972,12 +5049,12 @@ namespace {
                         current = got;
                     }
                 } else if (got.size() != expected.blob_size
-                           || bmmo::physics::hash_savestate(got.data(), got.size()) != expected.blob_hash) {
+                           || physics_rt::HashSnapshot(got.data(), got.size()) != expected.blob_hash) {
                     char text[256];
                     std::snprintf(text, sizeof(text),
                         "blob hash %016llx vs %016llx, %zu vs %zu bytes (not kept at this tick: --savestate-every 1"
                         " names the field)", static_cast<unsigned long long>(expected.blob_hash),
-                        static_cast<unsigned long long>(bmmo::physics::hash_savestate(got.data(), got.size())),
+                        static_cast<unsigned long long>(physics_rt::HashSnapshot(got.data(), got.size())),
                         expected.blob_size, got.size());
                     failure = text;
                 }
@@ -5113,7 +5190,7 @@ namespace {
                         break;
                     }
                     if (expected.kept ? blob_now != expected.blob
-                                      : bmmo::physics::hash_savestate(blob_now.data(), blob_now.size()) != expected.blob_hash) {
+                                      : physics_rt::HashSnapshot(blob_now.data(), blob_now.size()) != expected.blob_hash) {
                         failure = "follow: blob at " + std::to_string(t + 1u) + ": "
                                 + (expected.kept ? blob_difference(expected.blob, blob_now) : std::string("hash differs"));
                         break;
@@ -5185,9 +5262,9 @@ namespace {
                     dumped = true;
                     const std::string base = args.savestate_trace + ".round" + std::to_string(r);
                     const bool ok = write_text_file(base + ".expected.txt",
-                                        bmmo::physics::describe_savestate(expected_blob->data(), expected_blob->size()))
+                                        physics_rt::DescribeSnapshot(expected_blob->data(), expected_blob->size()))
                                  && write_text_file(base + ".actual.txt",
-                                        bmmo::physics::describe_savestate(current.data(), current.size()));
+                                        physics_rt::DescribeSnapshot(current.data(), current.size()));
                     std::printf("  %s both blobs of round %zu: %s.expected.txt / .actual.txt\n",
                                 ok ? "wrote" : "could not write", r, base.c_str());
                 }
@@ -5200,7 +5277,7 @@ namespace {
             }
             std::fflush(stdout);
             if (restore_broke) {
-                std::printf("the world was salvaged, not restored, after a refused blob (physics_savestate.hpp): "
+                std::printf("the world was salvaged after a refused snapshot: "
                             "no further round runs on it\n");
                 break;
             }
@@ -6063,7 +6140,7 @@ namespace {
         bool scripts_restored = false;
         int unregistered = 0;
         std::string unregistered_names;
-        bmmo::physics::savestate_report blob;
+        physics_rt::SnapshotReport blob;
         std::vector<std::pair<std::string, std::string>> renames;
         uint32_t renames_ambiguous = 0;   // a clone with more than one blob name it could be: not renamed
         uint32_t rows_written = 0, rows_equal = 0, rows_unmapped = 0, unknown_rechecked = 0;
@@ -6084,7 +6161,7 @@ namespace {
     // lines of describe_savestate whose name carries the clone tag.
     std::set<std::string> blob_clone_names(const std::string& blob) {
         std::set<std::string> out;
-        const std::string text = bmmo::physics::describe_savestate(reinterpret_cast<const uint8_t*>(blob.data()), blob.size());
+        const std::string text = physics_rt::DescribeSnapshot(reinterpret_cast<const uint8_t*>(blob.data()), blob.size());
         size_t pos = 0;
         while (pos < text.size()) {
             const size_t end = text.find('\n', pos);
@@ -6130,7 +6207,7 @@ namespace {
         }
         const auto* blob = reinterpret_cast<const uint8_t*>(r.savestate.data());
         std::string e;
-        if (r.savestate.empty() || !bmmo::physics::check_savestate(blob, r.savestate.size(), e)) {
+        if (r.savestate.empty() || !physics_rt::CheckSnapshotBytes(blob, r.savestate.size(), e)) {
             error = "the savestate does not read (" + std::to_string(r.savestate.size()) + " bytes" + (e.empty() ? "" : ": " + e) + ")";
             return false;
         }
@@ -6138,7 +6215,7 @@ namespace {
 
         // Before the restore: the replay's own world at S against the state.
         std::vector<uint8_t> own;
-        if (bmmo::physics::get_savestate(physics, own, e)) {
+        if (physics->CaptureSnapshot(own, e)) {
             // Identical past the 16-byte header (magic, format version and
             // the capturing environment's identity, which is another
             // process's by definition: x64 and x86 blobs of one world are
@@ -6147,9 +6224,9 @@ namespace {
             const bool same = own.size() == r.savestate.size() && own.size() >= kBlobHeader
                            && std::memcmp(own.data() + kBlobHeader, blob + kBlobHeader, own.size() - kBlobHeader) == 0;
             if (!same)
-                result.before_blob = bmmo::physics::diff_savestate(blob, r.savestate.size(), own.data(), own.size(), false, 3, false);
+                result.before_blob = physics_rt::DiffSnapshot(blob, r.savestate.size(), own.data(), own.size(), false, 3, false);
             if (!result.before_blob.empty())
-                result.before_blob_ov = bmmo::physics::diff_savestate(blob, r.savestate.size(), own.data(), own.size(), true, 3, true);
+                result.before_blob_ov = physics_rt::DiffSnapshot(blob, r.savestate.size(), own.data(), own.size(), true, 3, true);
         } else {
             result.before_blob = "the replay's own savestate does not capture: " + e;
         }
@@ -6246,7 +6323,7 @@ namespace {
         // pair the wrong two: never with a rowed ball left unmade (its clone
         // is no candidate's owner here, so its blob name would be free to be
         // taken by another), and never between two candidates.
-        bmmo::physics::savestate_travel travel;
+        physics_rt::SnapshotRemap travel;
         if (result.unborn == 0) {
             const std::set<std::string> theirs = blob_clone_names(r.savestate);
             std::set<std::string> ours, taken;
@@ -6283,7 +6360,7 @@ namespace {
             }
             result.renames = travel.renames;
         }
-        if (!bmmo::physics::set_savestate(physics, blob, r.savestate.size(), 0u, e, &result.blob, travel)) {
+        if (!physics->RestoreSnapshot(blob, r.savestate.size(), 0u, e, &result.blob, &travel)) {
             error = "the server's savestate was refused: " + e;
             return false;
         }
@@ -6782,7 +6859,7 @@ namespace {
                 if (std::sscanf(spec, "%u,%u,%1023[^\n]", &from, &until, dir) == 3 && group.tick >= from && group.tick <= until) {
                     std::vector<uint8_t> blob;
                     std::string dump_error;
-                    if (bmmo::physics::get_savestate(world->physics(), blob, dump_error)) {
+                    if (world->physics()->CaptureSnapshot(blob, dump_error)) {
                         std::error_code ec;
                         std::filesystem::create_directories(dir, ec);
                         const std::filesystem::path path = std::filesystem::path(dir) / (std::to_string(group.tick) + ".sav");
@@ -8163,7 +8240,7 @@ namespace {
             out = rc_state{};
             out.tick = world->tick_index();
             std::string e;
-            if (!bmmo::physics::get_savestate(physics, out.blob, e)) {
+            if (!physics->CaptureSnapshot(out.blob, e)) {
                 std::fprintf(stderr, "savestate capture failed at %u: %s\n", out.tick, e.c_str());
                 return false;
             }
@@ -8296,8 +8373,8 @@ namespace {
             if (const int n = rc_restore_arrays(context, root_cells, root_array_rows, cells_changed); (n || !cells_changed.empty())
                     && args.verbose)
                 std::printf("  root: %d data-array cells put back:%s\n", n, cells_changed.c_str());
-            bmmo::physics::savestate_report report;
-            if (!bmmo::physics::set_savestate(physics, root.blob.data(), root.blob.size(), 0u, e, &report)) {
+            physics_rt::SnapshotReport report;
+            if (!physics->RestoreSnapshot(root.blob.data(), root.blob.size(), 0u, e, &report)) {
                 std::fprintf(stderr, "root: savestate refused: %s\n", e.c_str());
                 return false;
             }
@@ -8373,7 +8450,7 @@ namespace {
                                + " active children:" + children;
             }
             std::string ignored;
-            bmmo::physics::get_savestate(physics, diag_blob[k], ignored);
+            physics->CaptureSnapshot(diag_blob[k], ignored);
         };
         if (!run_until(end, straight_events, [&](uint32_t t) {
                 warm[t] = rc_capture_poses(physics);
@@ -8397,11 +8474,11 @@ namespace {
                 }
                 rc_tick& rec = straight[t];
                 rec.poses = rc_capture_poses(physics);
-                if (!bmmo::physics::get_savestate(physics, rec.blob, blob_error)) {
+                if (!physics->CaptureSnapshot(rec.blob, blob_error)) {
                     std::fprintf(stderr, "resync-check: the straight run's savestate at %u failed: %s\n", t, blob_error.c_str());
                     return false;
                 }
-                rec.blob_hash = bmmo::physics::hash_savestate(rec.blob.data(), rec.blob.size());
+                rec.blob_hash = physics_rt::HashSnapshot(rec.blob.data(), rec.blob.size());
                 return true;
             }))
             return 1;
@@ -8410,7 +8487,7 @@ namespace {
             const auto d = script_replay::diff(context, sel, diag_scripts[0], diag_scripts[1]);
             std::printf("harness diag at %u: scripts %s (%d logical, %d float); blob: %s\n", diag_tick,
                         d.any ? (d.where + " | " + d.detail).c_str() : "identical", d.logical_count, d.float_count,
-                        bmmo::physics::diff_savestate(diag_blob[0].data(), diag_blob[0].size(), diag_blob[1].data(),
+                        physics_rt::DiffSnapshot(diag_blob[0].data(), diag_blob[0].size(), diag_blob[1].data(),
                                                       diag_blob[1].size(), false, 6, false).c_str());
         }
         const std::vector<rc_birth> straight_births = births;
@@ -8478,7 +8555,7 @@ namespace {
             // objects share, which the restore tells apart by the capturing
             // process's entity ids.
             {
-                const std::string text = bmmo::physics::describe_savestate(server.blob.data(), server.blob.size());
+                const std::string text = physics_rt::DescribeSnapshot(server.blob.data(), server.blob.size());
                 std::map<std::string, int> names;
                 size_t pos = 0;
                 while (pos < text.size()) {
@@ -8570,7 +8647,7 @@ namespace {
                 renames += " environment " + std::to_string(theirs) + "->" + std::to_string(ours);
             }
             std::string check_error;
-            const bool valid = bmmo::physics::check_savestate(foreign.data(), foreign.size(), check_error);
+            const bool valid = physics_rt::CheckSnapshotBytes(foreign.data(), foreign.size(), check_error);
             const bool same = foreign == server.blob;
             std::printf("foreign server blob %s: %zu bytes loaded, %zu after the renames (%s), check %s; against this"
                         " process's own server blob at S (%zu bytes): %s\n", args.resync_server_blob.c_str(), loaded,
@@ -8579,7 +8656,7 @@ namespace {
                         same ? "BYTE-IDENTICAL" : "differs");
             if (!same)
                 std::printf("foreign server blob: first differences: %s\n",
-                            bmmo::physics::diff_savestate(server.blob.data(), server.blob.size(), foreign.data(), foreign.size(),
+                            physics_rt::DiffSnapshot(server.blob.data(), server.blob.size(), foreign.data(), foreign.size(),
                                                           false, 4, false).c_str());
         }
         // Sector K's bodies, as the straight run made them: the movable ones
@@ -8722,7 +8799,7 @@ namespace {
                 std::printf("arm %c: restored the foreign server blob: skipped=%u unknown bodies=%zu%s\n", arm,
                             backend.last_report.skipped, outcome.unknown_bodies.size(),
                             outcome.unknown_bodies.empty() ? "" : (" (first " + outcome.unknown_bodies.front() + ")").c_str());
-            const bmmo::physics::savestate_report blob_report = backend.last_report;
+            const physics_rt::SnapshotReport blob_report = backend.last_report;
             if (args.resync_destroy_after_blob) destroyed = destroy(doomed);
             std::set<std::string> unknown(outcome.unknown_bodies.begin(), outcome.unknown_bodies.end());
             // The rows.
@@ -8792,14 +8869,14 @@ namespace {
             bmmo::physics::drain_event_log(physics);
             if (args.verbose && !written_names.empty()) std::printf("arm %c: rows written to:%s\n", arm, written_names.c_str());
             std::vector<uint8_t> applied;
-            if (!bmmo::physics::get_savestate(physics, applied, e)) applied.clear();
+            if (!physics->CaptureSnapshot(applied, e)) applied.clear();
             if (!args.savestate_trace.empty()) {
                 // --savestate-trace PREFIX: both worlds at S as text, for a
                 // field-by-field diff.
                 const std::string base = args.savestate_trace + ".arm" + std::string(1, arm);
-                write_text_file(base + ".server.txt", bmmo::physics::describe_savestate(server.blob.data(), server.blob.size()));
-                write_text_file(base + ".anchor.txt", bmmo::physics::describe_savestate(anchor.blob.data(), anchor.blob.size()));
-                write_text_file(base + ".applied.txt", bmmo::physics::describe_savestate(applied.data(), applied.size()));
+                write_text_file(base + ".server.txt", physics_rt::DescribeSnapshot(server.blob.data(), server.blob.size()));
+                write_text_file(base + ".anchor.txt", physics_rt::DescribeSnapshot(anchor.blob.data(), anchor.blob.size()));
+                write_text_file(base + ".applied.txt", physics_rt::DescribeSnapshot(applied.data(), applied.size()));
             }
             std::printf("arm %c: apply at B=%u of S=%u: rng %s, localize %s (unportable=%u kept_local=%u resolved=%u), scripts %s,"
                         " blob %s (unknown=%zu skipped=%u contacts_dropped=%zu), destroyed=%d, rows written=%d equal=%d unmapped=%d%s"
@@ -8812,11 +8889,11 @@ namespace {
                         contacts_made);
             {
                 // The applied world against the server's at S.
-                const std::string d = bmmo::physics::diff_savestate(server.blob.data(), server.blob.size(), applied.data(),
+                const std::string d = physics_rt::DiffSnapshot(server.blob.data(), server.blob.size(), applied.data(),
                                                                     applied.size(), false, 3, false);
                 std::printf("arm %c: applied world vs the server's at S: %s\n", arm, d.empty() ? "IDENTICAL" : d.c_str());
                 if (!d.empty()) {
-                    const std::string o = bmmo::physics::diff_savestate(server.blob.data(), server.blob.size(), applied.data(),
+                    const std::string o = physics_rt::DiffSnapshot(server.blob.data(), server.blob.size(), applied.data(),
                                                                         applied.size(), true, 3, true);
                     std::printf("arm %c:   (overlap tree and order bookkeeping aside: %s)\n", arm, o.c_str());
                 }
@@ -8834,8 +8911,8 @@ namespace {
                 if (kind == 'S') {
                     // K's constraints: each core's named controllers.
                     const auto expected = rc_named_controllers(
-                        bmmo::physics::describe_savestate(server.blob.data(), server.blob.size()));
-                    const auto got = rc_named_controllers(bmmo::physics::describe_savestate(applied.data(), applied.size()));
+                        physics_rt::DescribeSnapshot(server.blob.data(), server.blob.size()));
+                    const auto got = rc_named_controllers(physics_rt::DescribeSnapshot(applied.data(), applied.size()));
                     std::set<std::string> k_all;
                     for (const auto& b: births_of_list(straight_births, straight_passes, k_sector)) k_all.insert(b.birth.name);
                     int same = 0, differ = 0, absent = 0, with_constraints = 0, same_constrained = 0, local_differ = 0;
@@ -8878,17 +8955,17 @@ namespace {
                     const rc_tick& expected = straight[t];
                     const rc_poses poses = rc_capture_poses(physics);
                     std::string ce;
-                    if (!bmmo::physics::get_savestate(physics, blob, ce)) {
+                    if (!physics->CaptureSnapshot(blob, ce)) {
                         std::fprintf(stderr, "resync-check: arm %c's savestate at %u failed: %s\n", arm, t, ce.c_str());
                         return false;
                     }
                     ++res.compared_ticks;
                     if (blob.size() == expected.blob.size()
-                            && bmmo::physics::hash_savestate(blob.data(), blob.size()) == expected.blob_hash && blob == expected.blob) {
+                            && physics_rt::HashSnapshot(blob.data(), blob.size()) == expected.blob_hash && blob == expected.blob) {
                         ++res.exact_ticks;
                     } else if (!res.first_inexact) {
                         res.first_inexact = t;
-                        res.first_diff = bmmo::physics::diff_savestate(expected.blob.data(), expected.blob.size(), blob.data(),
+                        res.first_diff = physics_rt::DiffSnapshot(expected.blob.data(), expected.blob.size(), blob.data(),
                                                                        blob.size(), false, 2, false);
                     }
                     auto& errs = t <= B ? res.window_err : res.after_err;
@@ -9322,7 +9399,7 @@ namespace {
             }
             if (t >= t_arrive) {
                 std::vector<uint8_t> blob, scripts;
-                if (!bmmo::physics::get_savestate(physics, blob, error) || !script_replay::capture(context, sel, hooks, scripts)) {
+                if (!physics->CaptureSnapshot(blob, error) || !script_replay::capture(context, sel, hooks, scripts)) {
                     std::fprintf(stderr, "late-sector: capture at %u failed: %s\n", t, error.c_str());
                     return 1;
                 }
@@ -9493,13 +9570,13 @@ namespace {
                 ++c.bytes_equal;
                 ++c.order_equal;
             } else {
-                const std::string where = bmmo::physics::diff_savestate(blob_a.data(), blob_a.size(), blob_b.data(),
+                const std::string where = physics_rt::DiffSnapshot(blob_a.data(), blob_a.size(), blob_b.data(),
                                                                          blob_b.size(), false, 3, true);
                 if (where.rfind("no difference", 0) == 0) ++c.order_equal;
                 else if (c.first_blob.empty()) c.first_blob = "root+" + std::to_string(ta) + ": " + where;
                 if (c.first_strict.empty())
                     c.first_strict = "root+" + std::to_string(ta) + ": "
-                                   + bmmo::physics::diff_savestate(blob_a.data(), blob_a.size(), blob_b.data(), blob_b.size(),
+                                   + physics_rt::DiffSnapshot(blob_a.data(), blob_a.size(), blob_b.data(), blob_b.size(),
                                                                    false, 3, false);
             }
             if (scr_a == scr_b) ++c.scripts_whole_equal;
@@ -10378,6 +10455,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const auto active = engine->enter();
+    if (args.snapshot_block_check) return snapshot_block_check(*engine);
     if (!engine->load_composition(error)) {
         std::fprintf(stderr, "load failed: %s\n", error.c_str());
         return 1;

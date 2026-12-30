@@ -4,7 +4,7 @@
 
 #include <physics/physics_rt_api.h>
 #include <physics/physics_state.hpp>
-#include <physics/physics_savestate.hpp>
+#include "PhysicsSnapshotState.h"
 #include <physics/ball_navigation.hpp>
 
 #include "CKGlobals.h"
@@ -360,7 +360,7 @@ namespace {
         }
         std::string text;
         float factor = 0.0f, gravity[3] = {};
-        if (!bmmo::physics::savestate_globals(data, size, factor, gravity, text)) {
+        if (!physics_rt::ReadSnapshotGlobals(data, size, factor, gravity, text)) {
             set_error(error, error_size, text);
             return 0;
         }
@@ -688,7 +688,7 @@ namespace {
         }
         std::vector<uint8_t> blob;
         std::string text;
-        if (!bmmo::physics::get_savestate(static_cast<CKIpionManager*>(manager), blob, text)) {
+        if (!static_cast<CKIpionManager*>(manager)->CaptureSnapshot(blob, text)) {
             set_error(error, error_size, text);
             return -1;
         }
@@ -705,8 +705,8 @@ namespace {
             return 0;
         }
         std::string text;
-        bmmo::physics::savestate_report report;
-        const bool ok = bmmo::physics::set_savestate(static_cast<CKIpionManager*>(manager), data, size, flags, text, &report);
+        physics_rt::SnapshotReport report;
+        const bool ok = static_cast<CKIpionManager*>(manager)->RestoreSnapshot(data, size, flags, text, &report);
         // A name list that does not fit is a failure, not a truncation: a body
         // dropped from it would never be rechecked or given its contacts, and
         // the caller's per-body fallback is the safer outcome.
@@ -759,7 +759,7 @@ namespace {
             if (!item.empty()) out.push_back(item);
             return out;
         };
-        bmmo::physics::savestate_travel travel;
+        physics_rt::SnapshotRemap travel;
         for (const std::string& pair: split(renames)) {
             const size_t eq = pair.find('=');
             if (eq == std::string::npos || eq == 0) continue;
@@ -767,9 +767,8 @@ namespace {
         }
         travel.excluded_prefixes = split(excluded_prefixes);
         std::string text;
-        bmmo::physics::savestate_report report;
-        const bool ok = bmmo::physics::set_savestate(static_cast<CKIpionManager*>(manager), data, size, flags, text, &report,
-                                                     travel);
+        physics_rt::SnapshotReport report;
+        const bool ok = static_cast<CKIpionManager*>(manager)->RestoreSnapshot(data, size, flags, text, &report, &travel);
         const auto join_into = [](char* out, uint32_t out_size, const std::vector<std::string>& names, std::string& overflow) {
             if (!out || !out_size) return;
             std::string joined;
@@ -1001,16 +1000,16 @@ namespace {
     }
 
     // v22: the savestate's controller alias through a C callback (the retail
-    // host's trafo registry answers it; physics_savestate.hpp).
+    // host's trafo registry answers it; PhysicsSnapshotState.h).
     void api_set_controller_alias(void* manager, int32_t (*alias)(void* user, const char* name, char* out, uint32_t out_size),
                                   void* user) {
         if (!manager) return;
         auto* physics = static_cast<CKIpionManager*>(manager);
         if (!alias) {
-            bmmo::physics::set_controller_alias(physics, {});
+            physics->SetSnapshotControllerAlias({});
             return;
         }
-        bmmo::physics::set_controller_alias(physics, [alias, user](const char* name, std::string& out) {
+        physics->SetSnapshotControllerAlias([alias, user](const char* name, std::string& out) {
             char text[128] = {};
             if (!alias(user, name, text, sizeof(text))) return false;
             text[sizeof(text) - 1] = 0;

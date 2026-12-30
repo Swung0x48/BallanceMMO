@@ -1,6 +1,6 @@
 #pragma once
 // Gap Q (rollback-engine-gaps design 2.2.2-2.2.4, step B7EG): the decisions
-// the PreSimulate queue functions of physics_savestate_common.cpp make, as
+// the PreSimulate queue functions of physics_state.cpp make, as
 // pure functions over block ids, so the unit tests reach them without CK or a
 // physics manager.  The bridge functions (callbacks_hold, callbacks_unhold,
 // restorer::check_callbacks) walk the real queue and call these.
@@ -124,7 +124,7 @@ namespace bmmo::physics::queue_plan {
     // rebuild of it (close-out step S3: the decisions as templates over a
     // queue model, so Q-U1 / Q-U2 run them over a fake queue backend; the
     // record, game/script_replay.hpp, and the bridge, callbacks_rebuild in
-    // physics_savestate_common.cpp, call these).  An entry type E has
+    // physics_state.cpp, call these).  An entry type E has
     // `behavior`, `owner_script`, `slot` and `bmmo` (queued_callback,
     // bmmo_physics_callback).
     // ------------------------------------------------------------------

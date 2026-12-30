@@ -19,7 +19,7 @@
 // precondition is checked at run time (the core's per-tick check over the
 // host's outside_forces readings), not from a blob.
 //
-// Header-only and free of IVP and CK: the blob diff (physics_savestate),
+// Header-only and free of IVP and CK: the snapshot diff,
 // the core and the unit tests share these decisions.
 
 #include <cstdint>

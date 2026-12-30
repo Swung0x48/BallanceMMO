@@ -138,9 +138,6 @@ if (BMMO_BUILD_SIM)
             sim/physics_world.cpp sim/physics_world.hpp
             sim/session_runner.cpp sim/session_runner.hpp
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/physics_state.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/physics_savestate_common.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/physics_savestate_capture.cpp"
-            "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/src/physics/physics_savestate_restore.cpp"
             "${BMMO_PLAYER_SRC_DIR}/Hotfix.cpp"
             "${BMMO_PLAYER_SRC_DIR}/GameConfig.cpp"
             "${BMMO_PLAYER_SRC_DIR}/IniFile.cpp"
@@ -151,8 +148,7 @@ if (BMMO_BUILD_SIM)
             "${CMAKE_CURRENT_LIST_DIR}/../BallanceMMOCommon/include/config"
             "${BMMO_PLAYER_SRC_DIR}" "${BMMO_PLAYER_GENERATED_DIR}")
     target_link_libraries(BallanceMMOSim PUBLIC ${BMMO_HEADLESS_TARGET} bmmo_zstd)
-    # The bridge (physics_state.cpp, and the savestate's three translation
-    # units physics_savestate_*.cpp) reads IVP classes whose layout the macro
+    # The bridge reads IVP classes whose layout the macro
     # changes - engine change #5 adds the per-unit movement-check countdown to
     # IVP_Simulation_Unit - so it is compiled under the same macro as the IVP
     # libraries it links (cmake/PortableMath.cmake); the client plugin's copy

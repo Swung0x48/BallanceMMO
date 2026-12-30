@@ -1,4 +1,5 @@
 #include <physics/physics_state.hpp>
+#include <physics/callback_queue_plan.hpp>
 
 #include "CKAll.h"
 #include "CKNewObjects.h"
@@ -181,10 +182,6 @@ namespace bmmo::physics::ivp_access {
 }
 
 namespace bmmo::physics {
-    // physics_savestate_capture.cpp (step OWNB's probe).
-    std::string describe_hull_bookkeeping(IVP_Real_Object* object);
-
-
     const char* build_id() { return BMMO_PHYSICS_BUILD_ID; }
 
     // ---- step OPA: the surface signature memoized per object ----
@@ -557,7 +554,7 @@ namespace bmmo::physics {
             if (!file || !*file || !object) return;
             if (FILE* f = std::fopen(file, "ab")) {
                 std::fprintf(f, "%s %s | %s\n", label, object->get_name() ? object->get_name() : "?",
-                             describe_hull_bookkeeping(object).c_str());
+                             physics_rt::DescribeHullBookkeeping(object).c_str());
                 std::fclose(f);
             }
         }
@@ -618,7 +615,7 @@ namespace bmmo::physics {
             // (game/script_replay.hpp); the clients mute the log around it.
             bool muted = false;
             void record(const char* kind, IVP_Event_Object* event) {
-                if (muted || !event || text.size() > 256 * 1024) return;
+                if (muted || (manager && manager->m_RestoringSnapshot) || !event || text.size() > 256 * 1024) return;
                 char stamp[64];
                 std::snprintf(stamp, sizeof(stamp), "t=%.6f ", event->environment
                     ? event->environment->get_current_time().get_seconds() : -1.0);
@@ -795,6 +792,7 @@ namespace bmmo::physics {
                 g_surface_memo_generation.fetch_add(1);   // step OPA
                 g_body_set_generation.fetch_add(1);
                 retire_surface_memo(deleted);
+                manager = nullptr;
                 environment = nullptr;
             }
         };
@@ -2595,7 +2593,7 @@ namespace bmmo::physics {
         }
 
         // The key the savestate blob matches controllers by (priority and
-        // name; physics_savestate_restore.cpp order_controllers).
+        // name; Snapshot/Restore.cpp order_controllers).
         bool same_key(IVP_Controller* x, IVP_Controller* c) {
             if (!x || !c || x->get_controller_priority() != c->get_controller_priority()) return false;
             const char* a = x->get_controller_name();
@@ -3120,6 +3118,7 @@ namespace bmmo::physics {
         // removes and deletes it.
         class impulse_callback final : public PhysicsCallback {
         public:
+            bool IsTransient() const override { return true; }
             impulse_callback(CKIpionManager* manager, CKBehavior* behavior, CK_ID entity, const float direction[3],
                              float speed)
                 : PhysicsCallback(manager, behavior, 2), entity_(entity), speed_(speed) {
@@ -4330,17 +4329,7 @@ namespace bmmo::physics {
             // dropped.  Read when the rule is switched on, and at a PSI again
             // while none was found.
             std::vector<std::array<double, 3>> areas;
-            // Per group, the state the IVP savestate carries
-            // (spawn_ghost_record): step SPGH2 moved it there from IVP clock
-            // intervals, so a rollback and the one state transfer restore it
-            // with the world it belongs to.
-            struct group_state {
-                bool seen = false;      // its first life began
-                bool present = false;   // a body in collision detection at the last PSI
-                bool solid = false;
-                bool marked = false;    // a spawn birth since the last PSI
-            };
-            std::map<std::string, group_state> groups;
+            physics_rt::CollisionGroups groups;
             uint64_t solidified = 0, rechecks = 0, overlap_waits = 0, births = 0, resumed = 0;
             spawn_ghost_filter* filter = nullptr;
             spawn_ghost_listener* listener = nullptr;
@@ -4606,6 +4595,7 @@ namespace bmmo::physics {
             return false;
         }
         spawn_ghost_state_t& state = spawn_ghost_states()[physics];
+        physics->m_SnapshotGroups = nullptr;
         if (!enable) {
             // Off: `out` carries the counters as they stood (active false).
             spawn_ghost_get(physics, out);
@@ -4655,6 +4645,7 @@ namespace bmmo::physics {
             state.listener = listener;
         }
         state.enabled = true;
+        physics->m_SnapshotGroups = &state.groups;
         return spawn_ghost_get(physics, out);
     }
 
@@ -4739,6 +4730,7 @@ namespace bmmo::physics {
         // The first Execute is the enqueue's own call (impulse_callback).
         class own_group_callback final : public PhysicsCallback {
         public:
+            bool IsTransient() const override { return true; }
             own_group_callback(CKIpionManager* manager, CKBehavior* behavior, CK_ID entity, const std::string& group)
                 : PhysicsCallback(manager, behavior, 2), entity_(entity), group_(group) {}
             int Execute() override {
@@ -4841,36 +4833,6 @@ namespace bmmo::physics {
         return state->groups.erase(bounded(group, IVP_NO_COLL_GROUP_STRING_LEN)) != 0;
     }
 
-    bool spawn_ghost_record_get(CKIpionManager* physics, std::vector<spawn_ghost_record>& out) {
-        out.clear();
-        const spawn_ghost_state_t* state = physics ? find_spawn_ghost_state(physics) : nullptr;
-        if (!state || !state->enabled) return false;
-        out.reserve(state->groups.size());
-        for (const auto& [group, g]: state->groups) {   // std::map: sorted by group
-            spawn_ghost_record r;
-            r.group = group;
-            r.seen = g.seen ? 1 : 0;
-            r.present = g.present ? 1 : 0;
-            r.solid = g.solid ? 1 : 0;
-            r.marked = g.marked ? 1 : 0;
-            out.push_back(std::move(r));
-        }
-        return true;
-    }
-
-    void spawn_ghost_record_set(CKIpionManager* physics, const std::vector<spawn_ghost_record>& in) {
-        spawn_ghost_state_t* state = physics ? find_spawn_ghost_state(physics) : nullptr;
-        if (!state || !state->enabled) return;
-        state->groups.clear();
-        for (const auto& r: in) {
-            auto& g = state->groups[r.group];
-            g.seen = r.seen != 0;
-            g.present = r.present != 0;
-            g.solid = r.solid != 0;
-            g.marked = r.marked != 0;
-        }
-    }
-
     // ---- bridge API v8: session clock guard ----
 
     namespace {
@@ -4908,6 +4870,7 @@ namespace bmmo::physics {
         // it queued; 1 (once disabled) lets the container delete it.
         class clock_guard_callback final : public PhysicsCallback {
         public:
+            bool IsTransient() const override { return true; }
             clock_guard_callback(CKIpionManager* manager, CKBehavior* behavior)
                 : PhysicsCallback(manager, behavior, 2) {}
             ~clock_guard_callback() override {
@@ -4967,5 +4930,216 @@ namespace bmmo::physics {
         guard.callback_queued = true;   // before Process: the callback may run inside it
         physics->m_PreSimulateCallbacks->Process(new clock_guard_callback(physics, behavior));
         return guard.callback_queued;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The PreSimulate queue (bridge API v23, rollback-engine-gaps design 2.2.2,
+// gap Q; engine change #20 in physics_RT/PhysicsCallback.cpp makes, detaches,
+// inserts and frees one entry).  The rollback's script record carries the
+// entries of the scripts it restores (game/script_replay.hpp, Q3), and every
+// entry of a script the replay does not execute is held out of the queue for
+// the whole replay and put back after it (session/rollback.hpp, Q4).
+// ---------------------------------------------------------------------------
+
+extern "C" void* BmmoPhysicsCallbackMake(CKIpionManager* man, CKBehavior* beh);
+extern "C" void* BmmoPhysicsCallbackDetach(CKIpionManager* man, int slot, int index);
+extern "C" int BmmoPhysicsCallbackInsert(CKIpionManager* man, int slot, int index, void* cb);
+extern "C" void BmmoPhysicsCallbackFree(void* cb);
+
+namespace bmmo::physics::callback_queue {
+    namespace {
+        struct held_callback {
+            PhysicsCallback* callback = nullptr;
+            int slot = 0;
+            queue_plan::place where;       // where it was (queue_plan::plan_hold)
+        };
+        struct queue_state {
+            bool holding = false;
+            std::vector<held_callback> held;
+        };
+        std::map<const CKIpionManager*, queue_state>& queue_states() {
+            static std::map<const CKIpionManager*, queue_state> states;
+            return states;
+        }
+        uint32_t owner_script_of(CKBehavior* block) {
+            CKBehavior* owner = block ? block->GetOwnerScript() : nullptr;
+            return owner ? static_cast<uint32_t>(owner->GetID()) : 0;
+        }
+        CKBehavior* block_of(CKIpionManager* physics, uint32_t id) {
+            CKContext* context = physics ? physics->m_Context : nullptr;
+            return context ? CKBehavior::Cast(context->GetObject(static_cast<CK_ID>(id))) : nullptr;
+        }
+        std::string block_text(CKBehavior* block, uint32_t id) {
+            CKBehavior* owner = block ? block->GetOwnerScript() : nullptr;
+            return std::to_string(id) + " (" + (block && block->GetName() ? block->GetName() : "?") + " in "
+                 + (owner && owner->GetName() ? owner->GetName() : "?") + ")";
+        }
+    }
+
+}
+
+namespace bmmo::physics {
+
+    bool callbacks_get(CKIpionManager* physics, std::vector<bmmo_physics_callback>& out, std::string& error) {
+        error.clear();
+        out.clear();
+        if (!physics) {
+            error = "no physics manager";
+            return false;
+        }
+        PhysicsCallbackContainer* queue = physics->m_PreSimulateCallbacks;
+        if (!queue) return true;
+        for (int slot = 0; slot < 3; ++slot) {
+            for (int i = 0; i < queue->m_Callbacks[slot].len(); ++i) {
+                PhysicsCallback* cb = queue->m_Callbacks[slot].element_at(i);
+                if (!cb) continue;
+                bmmo_physics_callback e{};
+                e.behavior = static_cast<uint32_t>(cb->m_BehaviorID);
+                e.owner_script = callback_queue::owner_script_of(cb->GetBehavior());
+                e.slot = static_cast<uint8_t>(slot);
+                e.bmmo = cb->IsTransient() ? 1 : 0;
+                out.push_back(e);
+            }
+        }
+        return true;
+    }
+
+    int callbacks_rebuild(CKIpionManager* physics, const std::vector<uint32_t>& scope,
+                          const std::vector<bmmo_physics_callback>& target, std::string& error) {
+        error.clear();
+        PhysicsCallbackContainer* queue = physics ? physics->m_PreSimulateCallbacks : nullptr;
+        if (!queue) {
+            if (target.empty()) return 0;
+            error = "no PreSimulate queue";
+            return -1;
+        }
+        // The decisions are queue_plan::rebuild's (close-out step S3: the unit
+        // tests run them over a fake queue); this is the real queue under it.
+        struct bridge_queue {
+            using made = void*;
+            CKIpionManager* physics;
+            PhysicsCallbackContainer* queue;
+            bool exists(uint32_t block) const { return callback_queue::block_of(physics, block) != nullptr; }
+            uint32_t owner(uint32_t block) const { return callback_queue::owner_script_of(callback_queue::block_of(physics, block)); }
+            std::string text(uint32_t block) const { return callback_queue::block_text(callback_queue::block_of(physics, block), block); }
+            void* make(uint32_t block) const { return BmmoPhysicsCallbackMake(physics, callback_queue::block_of(physics, block)); }
+            void release(void* cb) const { BmmoPhysicsCallbackFree(cb); }
+            int len(int slot) const { return queue->m_Callbacks[slot].len(); }
+            bool kept_at(int slot, int i) const {
+                PhysicsCallback* cb = queue->m_Callbacks[slot].element_at(i);
+                return !cb || cb->IsTransient();
+            }
+            uint32_t owner_at(int slot, int i) const {
+                return callback_queue::owner_script_of(queue->m_Callbacks[slot].element_at(i)->GetBehavior());
+            }
+            void remove(int slot, int i) const { BmmoPhysicsCallbackFree(BmmoPhysicsCallbackDetach(physics, slot, i)); }
+            void append(int slot, void* cb) const {
+                BmmoPhysicsCallbackInsert(physics, slot, queue->m_Callbacks[slot].len(), cb);
+            }
+        } q{physics, queue};
+        const std::set<uint32_t> in_scope(scope.begin(), scope.end());
+        return queue_plan::rebuild(q, in_scope, target, error);
+    }
+
+    int callbacks_hold(CKIpionManager* physics, const std::vector<uint32_t>& executed, std::string& error) {
+        error.clear();
+        if (!physics) {
+            error = "no physics manager";
+            return -1;
+        }
+        PhysicsCallbackContainer* queue = physics->m_PreSimulateCallbacks;
+        auto& state = callback_queue::queue_states()[physics];
+        if (state.holding) {
+            error = "the PreSimulate queue already holds " + std::to_string(state.held.size()) + " entries";
+            return -1;
+        }
+        state.held.clear();
+        state.holding = true;
+        if (!queue) return 0;
+        const std::set<uint32_t> run(executed.begin(), executed.end());
+        for (int slot = 0; slot < 3; ++slot) {
+            IVP_U_Vector<PhysicsCallback>& cbs = queue->m_Callbacks[slot];
+            std::vector<queue_plan::entry> entries(static_cast<size_t>(cbs.len()));
+            for (int i = 0; i < cbs.len(); ++i) {
+                PhysicsCallback* cb = cbs.element_at(i);
+                entries[static_cast<size_t>(i)].block = cb ? static_cast<uint32_t>(cb->m_BehaviorID) : 0;
+                entries[static_cast<size_t>(i)].hold = cb && !cb->IsTransient()
+                                                    && !run.count(callback_queue::owner_script_of(cb->GetBehavior()));
+            }
+            const std::vector<queue_plan::place> places = queue_plan::plan_hold(entries);
+            for (const queue_plan::place& p: places) {
+                callback_queue::held_callback h;
+                h.callback = cbs.element_at(p.index);
+                h.slot = slot;
+                h.where = p;
+                state.held.push_back(h);
+            }
+            for (auto it = places.rbegin(); it != places.rend(); ++it) BmmoPhysicsCallbackDetach(physics, slot, it->index);
+        }
+        return static_cast<int>(state.held.size());
+    }
+
+    int callbacks_unhold(CKIpionManager* physics, std::string& error) {
+        error.clear();
+        auto& states = callback_queue::queue_states();
+        const auto found = states.find(physics);
+        if (found == states.end() || !found->second.holding) return 0;
+        auto& state = found->second;
+        PhysicsCallbackContainer* queue = physics ? physics->m_PreSimulateCallbacks : nullptr;
+        int clamped = 0;
+        int cursor[3] = {0, 0, 0};
+        std::vector<PhysicsCallback*> put_back[3];
+        // Oldest first within a slot: the hold walked slot ascending, index ascending.
+        for (const callback_queue::held_callback& h: state.held) {
+            if (!queue) {
+                BmmoPhysicsCallbackFree(h.callback);
+                continue;
+            }
+            // The slot as it is now, and which of its entries this unhold
+            // put back (queue_plan::unhold_position: right after the held
+            // entry it followed, at the head, or after the occurrence-th
+            // entry of the block it followed).
+            IVP_U_Vector<PhysicsCallback>& cbs = queue->m_Callbacks[h.slot];
+            std::vector<uint32_t> now(static_cast<size_t>(cbs.len()));
+            std::vector<bool> reinserted(static_cast<size_t>(cbs.len()), false);
+            for (int i = 0; i < cbs.len(); ++i) {
+                PhysicsCallback* cb = cbs.element_at(i);
+                now[static_cast<size_t>(i)] = cb ? static_cast<uint32_t>(cb->m_BehaviorID) : 0;
+                reinserted[static_cast<size_t>(i)] = std::find(put_back[h.slot].begin(), put_back[h.slot].end(), cb)
+                                                     != put_back[h.slot].end();
+            }
+            bool clamp = false;
+            const int at = queue_plan::unhold_position(now, reinserted, h.where, cursor[h.slot], clamp);
+            if (clamp) ++clamped;
+            BmmoPhysicsCallbackInsert(physics, h.slot, at, h.callback);
+            put_back[h.slot].push_back(h.callback);
+            cursor[h.slot] = at + 1;
+        }
+        state.held.clear();
+        state.holding = false;
+        states.erase(found);
+        return clamped;
+    }
+
+    bool callback_scope_set(CKIpionManager* physics, int mode, const std::vector<uint32_t>& scope, std::string& error) {
+        error.clear();
+        if (!physics) {
+            error = "no physics manager";
+            return false;
+        }
+        if (mode == 0) {
+            physics->m_SnapshotCallbackScope = {};
+            return true;
+        }
+        if (mode != 1) {
+            error = "callback scope mode " + std::to_string(mode);
+            return false;
+        }
+        physics->m_SnapshotCallbackScope = [scripts = std::set<uint32_t>(scope.begin(), scope.end())]
+                (CKBehavior* block, bool live) {
+            return queue_plan::compared(&scripts, block != nullptr, callback_queue::owner_script_of(block), live);
+        };
+        return true;
     }
 }

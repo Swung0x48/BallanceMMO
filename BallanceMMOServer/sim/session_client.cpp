@@ -56,7 +56,7 @@
 #include <game/trafo_sets.hpp>
 #include <message/message_all.hpp>
 #include <physics/ball_navigation.hpp>
-#include <physics/physics_savestate.hpp>
+#include "PhysicsSnapshotState.h"
 #include <physics/physics_direct.hpp>
 #include <session/client_core.hpp>
 #include <session/capture_seams.hpp>
@@ -1819,7 +1819,7 @@ namespace {
             trafo_hooks_ = bmmo::game::trafo_hooks_for(bmmo::physics::physics_direct(physics),
                                                        [](const std::string& line) { logf("trafo: %s", line.c_str()); });
             // The sets' force controllers by the names every world gives
-            // them (physics_savestate.hpp set_controller_alias): a resync's
+            // them (SetSnapshotControllerAlias): a resync's
             // or a join's blob is the server's.
             trafo_on_ = true;   // the alias chain below reads it (set again with the rest at the end)
             install_controller_alias();
@@ -3203,7 +3203,7 @@ namespace {
             logf("proximity union released (%s): %d inputs back, %zu unit copies destroyed", why, restored, copies);
         }
 
-        // The savestate's controller alias (physics_savestate.hpp, one
+        // The savestate's controller alias (PhysicsSnapshotState.h, one
         // function per physics manager; world agreement §4.3, step Q7): the
         // trafo sets' names while the sets run, then the per-player units'
         // force blocks while the union holds them, then (FULL step WFA)
@@ -3211,10 +3211,10 @@ namespace {
         void install_controller_alias() {
             if (!engine_) return;
             if (!trafo_on_ && !proximity_.slots() && !force_aliases_.built()) {
-                bmmo::physics::set_controller_alias(engine_->physics(), {});
+                engine_->physics()->SetSnapshotControllerAlias({});
                 return;
             }
-            bmmo::physics::set_controller_alias(engine_->physics(), [this](const char* name, std::string& alias) {
+            engine_->physics()->SetSnapshotControllerAlias([this](const char* name, std::string& alias) {
                 if (trafo_on_ && bmmo::game::trafo_controller_alias(trafo_registry_, name, alias)) return true;
                 if (proximity_.controller_alias(name, alias)) return true;
                 return force_aliases_.alias(name, alias);
@@ -4789,7 +4789,7 @@ namespace {
             // puts back by the live clock's offset); rewound only on
             // --restore-clock.
             o.restore_clock = args_.restore_clock;
-            o.savestate_flags = args_.savestate_strict ? bmmo::physics::SAVESTATE_STRICT : 0u;
+            o.savestate_flags = args_.savestate_strict ? physics_rt::SnapshotStrict : 0u;
             o.own_key_codes = own_replica_.key_codes;
             o.own_key_blocks = own_replica_.key_blocks;
             o.own_key_count = own_replica_.key_count;
@@ -4859,7 +4859,7 @@ namespace {
                 if (savestate_get_failures_++ < 8) logf("savestate capture failed: %s", error.c_str());
             };
             o.on_savestate_restored = [this](bool ok, const std::string& error, const bmmo::session::savestate_outcome&) {
-                const bmmo::physics::savestate_report& report = physics_direct_.last_report;
+                const physics_rt::SnapshotReport& report = physics_direct_.last_report;
                 if (!ok && savestate_set_failures_++ < 8) logf("savestate restore failed: %s", error.c_str());
                 for (const auto& warning: report.warnings)
                     if (savestate_warning_logs_++ < 8) logf("savestate restore: %s", warning.c_str());
@@ -4977,9 +4977,10 @@ namespace {
                 // level block's force controller on the own ball.
                 std::vector<std::string> own;
                 for (const ball_row& row: ball_rows_) own.push_back(row.name);
-                const bmmo::physics::savestate_named_difference d = bmmo::physics::diff_savestate_named(
+                const physics_rt::SnapshotDifference d = physics_rt::DiffSnapshotControllers(
                         live.data(), live.size(), replayed.data(), replayed.size(), own,
-                        bmmo::physics::outside_controllers::controller_names(outside_force_blocks_), true, 3, true);
+                        bmmo::physics::outside_controllers::controller_names(outside_force_blocks_),
+                    bmmo::physics::outside_controllers::force_only_delta, true, 3, true);
                 return bmmo::session::savestate_replay_difference{d.where, d.named};
             };
             // The clock before a restore, for the report line above (--trace).

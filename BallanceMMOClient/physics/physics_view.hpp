@@ -240,7 +240,7 @@ namespace bmmo::physics {
         // 2 queued into this frame's PreSimulate pass, 0 with `error`.
         int own_group_queue(const char* entity_name, const char* group, uint32_t behavior_id, std::string& error) const;
         // ---- bridge API v22 (step T4): the savestate's controller alias
-        // (physics_savestate.hpp set_controller_alias); a null `alias`
+        // (CKIpionManager::SetSnapshotControllerAlias); a null `alias`
         // removes it.
         bool set_controller_alias(int32_t (*alias)(void* user, const char* name, char* out, uint32_t out_size), void* user,
                                   std::string& error) const;

@@ -8,7 +8,7 @@
 // the mod has only the plugin's C API and uses physics_view.
 
 #include <physics/ball_navigation.hpp>
-#include <physics/physics_savestate.hpp>
+#include "CKIpionManager.h"
 #include <physics/physics_state.hpp>
 #include <physics/world_hash.hpp>
 
@@ -18,15 +18,13 @@
 #include <string>
 #include <vector>
 
-class CKIpionManager;
-
 namespace bmmo::physics {
 
     struct physics_direct {
         CKIpionManager* manager = nullptr;
         // What the last savestate_get / savestate_set reported (counts,
         // skipped records, warnings): the headless client's trace line.
-        savestate_report last_report;
+        physics_rt::SnapshotReport last_report;
 
         explicit physics_direct(CKIpionManager* m = nullptr) : manager(m) {}
 
@@ -71,7 +69,7 @@ namespace bmmo::physics {
         // v29 (step H7X): the physics globals a blob was captured with.
         bool savestate_globals(const uint8_t* data, size_t size, bmmo_physics_globals& out, std::string& error) const {
             float factor = 0.0f, gravity[3] = {};
-            if (!bmmo::physics::savestate_globals(data, size, factor, gravity, error)) return false;
+            if (!physics_rt::ReadSnapshotGlobals(data, size, factor, gravity, error)) return false;
             out.time_factor = factor;
             for (int k = 0; k < 3; ++k) out.gravity[k] = static_cast<double>(gravity[k]);
             return true;
@@ -97,27 +95,30 @@ namespace bmmo::physics {
             return bmmo::physics::navigation_poll(manager, entity, enable, key_codes, key_blocks, count, error);
         }
         bool savestate_get(std::vector<uint8_t>& out, std::string& error) {
-            return bmmo::physics::get_savestate(manager, out, error, &last_report);
+            if (!manager) { last_report = {}; error = "no physics manager"; return false; }
+            return manager->CaptureSnapshot(out, error, &last_report);
         }
         bool savestate_set(const uint8_t* data, size_t size, uint32_t flags, std::string& error,
                            std::vector<std::string>* contacts_dropped = nullptr, std::vector<std::string>* unknown_bodies = nullptr) {
-            const bool ok = bmmo::physics::set_savestate(manager, data, size, flags, error, &last_report);
+            if (!manager) { last_report = {}; error = "no physics manager"; return false; }
+            const bool ok = manager->RestoreSnapshot(data, size, flags, error, &last_report);
             if (contacts_dropped) *contacts_dropped = last_report.contacts_dropped;
             if (unknown_bodies) *unknown_bodies = last_report.unknown_bodies;
             return ok;
         }
         // v20: a travelling blob (the resync state's server blob,
-        // bmmo::physics::savestate_travel); `summary` gets the report's
+        // physics_rt::SnapshotRemap); `summary` gets the report's
         // counts and first warnings, as the bridge writes them.
         bool savestate_set_travelling(const uint8_t* data, size_t size, uint32_t flags,
                                       const std::vector<std::pair<std::string, std::string>>& renames,
                                       const std::vector<std::string>& excluded_prefixes, std::string& error,
                                       std::vector<std::string>* contacts_dropped, std::vector<std::string>* unknown_bodies,
                                       std::string* summary) {
-            savestate_travel travel;
+            physics_rt::SnapshotRemap travel;
             travel.renames = renames;
             travel.excluded_prefixes = excluded_prefixes;
-            const bool ok = bmmo::physics::set_savestate(manager, data, size, flags, error, &last_report, travel);
+            if (!manager) { last_report = {}; error = "no physics manager"; return false; }
+            const bool ok = manager->RestoreSnapshot(data, size, flags, error, &last_report, &travel);
             if (contacts_dropped) *contacts_dropped = last_report.contacts_dropped;
             if (unknown_bodies) *unknown_bodies = last_report.unknown_bodies;
             if (summary) {

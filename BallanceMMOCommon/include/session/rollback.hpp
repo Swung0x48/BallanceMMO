@@ -82,7 +82,7 @@ namespace bmmo::session {
 
     // The server's IVP savestate as a resync carries it (resync design 2.3,
     // 9 Q1; step A3): restored once into this world as a TRAVELLING blob
-    // (physics/physics_savestate.hpp savestate_travel) - another process's,
+    // (physics_rt::SnapshotRemap) - another process's,
     // the resynced member's own clone renamed to its own ball, the
     // keep-local bodies left out on both sides.
     struct travelling_blob {
@@ -244,7 +244,7 @@ namespace bmmo::session {
         // anchor world's (record-format-gaps design 4.2, A17).
         std::function<bool(const std::vector<uint8_t>& blob, bmmo_physics_globals& out)> blob_globals;
         // The IVP savestate (docs/ivp-savestate-design.md,
-        // physics/physics_savestate.hpp): the engine's whole collision state -
+        // PhysicsSnapshotState.h): the engine's whole collision state -
         // cores, hull managers, the overlap tree, every mindist and its
         // scheduled event, the friction systems and their contact points, the
         // simulation units, the object caches and the clock - as one opaque,
@@ -404,7 +404,7 @@ namespace bmmo::session {
         // session journal can record it without parsing the log lines.
         std::function<void(const rollback_correction&)> on_correction;
         // Optional, diagnostic: names the first field by which two savestate
-        // blobs differ (bmmo::physics::diff_savestate).  With it installed,
+        // blobs differ (physics_rt::DiffSnapshot).  With it installed,
         // a replay whose last re-simulated tick does not reproduce the live
         // record's blob byte for byte is logged with that field - the
         // in-session form of the SimTool's replay identity.  FULL step DX3

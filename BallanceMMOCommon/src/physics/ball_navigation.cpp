@@ -296,6 +296,7 @@ namespace bmmo::physics {
         // the queued flag.
         class navigation_callback final : public PhysicsCallback {
         public:
+            bool IsTransient() const override { return true; }
             navigation_callback(CKIpionManager* manager, CKBehavior* behavior) : PhysicsCallback(manager, behavior, 2) {}
             ~navigation_callback() override {
                 auto it = registry().find(m_IpionManager);

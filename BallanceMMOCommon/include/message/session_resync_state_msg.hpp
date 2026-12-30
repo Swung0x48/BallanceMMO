@@ -37,7 +37,7 @@ namespace bmmo {
     //   scripts     the portable script record of the session's selection
     //               (game/script_replay.hpp capture_portable);
     //   savestate   the server's IVP savestate of that tick (physics/
-    //               physics_savestate.hpp), restored as a travelling blob.
+    //               PhysicsSnapshotState.h), restored as a travelling blob.
     //   trafo_ledger (protocol 11; trafo-replication design 4.7) the three
     //               type sets of every set the server's world holds at S
     //               (bodies, the newest explosion and reset, the final

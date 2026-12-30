@@ -5377,8 +5377,8 @@ TEST(RollbackEngine, OutsideCallbacksAreHeldForTheWholeReplayAndPutBackOnEveryEx
 // Gap Q (rollback-engine-gaps design 7.1 Q-U3's placement half and Q-U4,
 // step B7EG): the hold and the put-back of the PreSimulate queue's outside
 // entries and the scoped check's filter, over block ids
-// (physics/callback_queue_plan.hpp, what physics_savestate_common.cpp and
-// physics_savestate_restore.cpp call).
+// (physics/callback_queue_plan.hpp, what physics_state.cpp and
+// Snapshot/Restore.cpp call).
 namespace {
     namespace qp = bmmo::physics::queue_plan;
 

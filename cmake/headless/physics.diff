@@ -389,7 +389,7 @@
      void DeleteCollisionSurfaces();
      void DeletePrivateCollisionSurface(CK_ID owner);
      void DeletePrivateCollisionSurfaces();
-@@ -271,6 +300,23 @@
+@@ -271,6 +300,21 @@
      float field_FC;
      float field_104;
      PhysicsObjectTable m_PhysicsObjects;
@@ -403,8 +403,6 @@
 +    void (*m_ForceObserver)(IVP_Real_Object *object, const IVP_U_Point *force_ws, const IVP_U_Point *pos_cs, int deferred);
 +    int m_ProcessingQueuedCallbacks;
 +    int m_BmmoPhysics;
-+
-+    unsigned int m_BallPieceSeed = 1;
 +
 +    CKBOOL KeepsBodyOf(CK_ID id) const
 +    {

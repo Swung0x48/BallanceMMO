@@ -672,7 +672,7 @@ typedef struct bmmo_physics_api_v2 {
      * name several objects share is matched by occurrence, objects whose
      * (renamed) name starts with one of `excluded_prefixes` (";"-joined, may
      * be NULL) are left out on both sides (the keep-local bodies), and the
-     * PreSimulate queue is not compared (bmmo::physics::savestate_travel).
+     * PreSimulate queue is not compared (physics_rt::SnapshotRemap).
      * `summary` (may be NULL) receives "skipped=N excluded=N renamed=N" and
      * the restore's first warnings, truncated to `summary_size`. */
     int32_t (*savestate_set_travelling)(void* ipion_manager, const uint8_t* data, uint32_t size, uint32_t flags,
@@ -702,7 +702,7 @@ typedef struct bmmo_physics_api_v2 {
     int32_t (*trafo_set_filter)(void* ipion_manager, int32_t enable, char* error, uint32_t error_size);
 
     /* ---- v22: the savestate's controller alias (trafo-replication design
-     * 2.11, step T4; physics_savestate.hpp set_controller_alias, step T3's
+     * 2.11, step T4; CKIpionManager::SetSnapshotControllerAlias, step T3's
      * fix-up) ----
      * The name a savestate capture records a controller under, and the
      * restore matches live controllers by: `alias` is asked with each
@@ -826,7 +826,7 @@ typedef struct bmmo_physics_api_v2 {
     int32_t (*set_physics_globals)(void* ipion_manager, const bmmo_physics_globals* in, char* error, uint32_t error_size);
 
     /* ---- v29: the physics globals a savestate blob was captured with (step
-     * H7X; physics_savestate.hpp savestate_globals) ----
+     * H7X; physics_rt::ReadSnapshotGlobals) ----
      * The blob's time factor and gravity (floats; the gravity widened to
      * double), read without touching any world: a resync re-step runs at the
      * server's globals of S (record-format-gaps design 4.2, A17), not at the
@@ -907,8 +907,8 @@ typedef struct bmmo_physics_api_v2 {
     void (*reset_game_precision)(void* ipion_manager);
 } bmmo_physics_api_v2;
 
-/* savestate_set flags: the same values as SAVESTATE_STRICT and
- * SAVESTATE_KEEP_UNKNOWN in physics/physics_savestate.hpp. */
+/* savestate_set flags: the same values as SnapshotStrict and
+ * SnapshotKeepUnknown in PhysicsSnapshotState.h. */
 #define BMMO_PHYSICS_SAVESTATE_STRICT       1u  /* the first blob/world inconsistency fails the restore instead of being skipped */
 #define BMMO_PHYSICS_SAVESTATE_KEEP_UNKNOWN 2u  /* a body alive now but absent from the blob keeps its live collision state */
 

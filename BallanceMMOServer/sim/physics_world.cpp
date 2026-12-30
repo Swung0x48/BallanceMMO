@@ -9,7 +9,7 @@
 #include <game/sector_deactivate_pin.hpp>
 #include <game/session_host_support.hpp>
 #include <physics/physics_direct.hpp>
-#include <physics/physics_savestate.hpp>
+#include "PhysicsSnapshotState.h"
 #include <physics/physics_state.hpp>
 #include <session/spawn_impulse.hpp>
 
@@ -103,7 +103,7 @@ namespace bmmo::sim {
             // Players first: their navigation controllers live in the environment.
             players_.clear();
             mirror_clones_.clear();   // step BMX: the clones go with the context
-            bmmo::physics::set_controller_alias(engine_->physics(), {});
+            engine_->physics()->SetSnapshotControllerAlias({});
         }
         engine_.reset();
     }
@@ -145,7 +145,7 @@ namespace bmmo::sim {
         // blocks outside units are named by CK_ID too, and a retail
         // process's ids are not this world's.
         const bool unit_alias = options_.mechanism_slots != 0;
-        bmmo::physics::set_controller_alias(engine_->physics(), [this, unit_alias](const char* name, std::string& alias) {
+        engine_->physics()->SetSnapshotControllerAlias([this, unit_alias](const char* name, std::string& alias) {
             if (options_.trafo_inputs && bmmo::game::trafo_controller_alias(trafo_registry_, name, alias)) return true;
             if (unit_alias && proximity_.controller_alias(name, alias)) return true;
             return force_aliases_.alias(name, alias);
@@ -1653,11 +1653,11 @@ namespace bmmo::sim {
             if (out.error.empty()) out.error = "portable script record: " + e;
         }
         e.clear();
-        if (!bmmo::physics::get_savestate(physics(), out.savestate, e)) {
+        if (!physics()->CaptureSnapshot(out.savestate, e)) {
             out.savestate.clear();
             if (out.error.empty()) out.error = "savestate: " + e;
         }
-        bmmo::physics::clear_environment_identity(out.savestate);   // it travels (step T2: the same bytes every run)
+        physics_rt::ClearSnapshotIdentity(out.savestate);   // it travels (step T2: the same bytes every run)
         if (options_.trafo_inputs) capture_trafo_ledger(out.trafo_ledger);
     }
 
