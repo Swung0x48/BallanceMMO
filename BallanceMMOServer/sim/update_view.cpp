@@ -1,4 +1,4 @@
-#include "headless_engine.hpp"
+#include "update_view.hpp"
 #include "CKAll.h"
 
 #include <cstring>
@@ -88,8 +88,8 @@ namespace bmmo::sim {
     // the sprites reached by that view. Public CK calls keep this independent
     // of the renderer's private layout. Never call this as well as Render()
     // for a step. Aiming again uses the previous up vector and can change it.
-    void UpdateViewWithoutDrawing(CKRenderContext* context, engine_options::view_update mode) {
-        if (mode == engine_options::view_update::off) return;
+    void UpdateViewWithoutDrawing(CKRenderContext* context, view_update mode) {
+        if (mode == view_update::off) return;
         const auto flags = context->GetCurrentRenderOptions();
         if (flags & CK_RENDER_SKIPALL) return;
         context->PrepareCameras(static_cast<CK_RENDER_FLAGS>(flags));
@@ -105,7 +105,7 @@ namespace bmmo::sim {
             auto* sprite = static_cast<CKSprite3D*>(world->GetObject(ids[i]));
             if (!sprite || !sprite->IsToBeRendered() || !sprite->IsInRenderContext(context)) continue;
             CK3dEntity* parent = sprite->GetParent();
-            if (mode == engine_options::view_update::score_positions && !needs_position(sprite, parent)) continue;
+            if (mode == view_update::score_positions && !needs_position(sprite, parent)) continue;
             if (!installed) {
                 context->SetViewTransformationMatrix(eye->GetInverseWorldMatrix());
                 installed = true;

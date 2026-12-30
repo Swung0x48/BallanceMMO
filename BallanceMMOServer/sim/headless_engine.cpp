@@ -236,7 +236,13 @@ namespace bmmo::sim {
             error = "no static render engine plugin is registered";
             return nullptr;
         }
-        const CKERROR created = CKCreateContext(&engine->context_, nullptr, render_engine, 0);
+        int width = options.width, height = options.height;
+        void* window = options.make_window ? options.make_window(width, height) : nullptr;
+        if (options.make_window && !window) {
+            error = "The render window could not be created";
+            return nullptr;
+        }
+        const CKERROR created = CKCreateContext(&engine->context_, window, render_engine, 0);
         if (created != CK_OK || !engine->context_) {
             error = "CKCreateContext failed: " + std::to_string(created);
             return nullptr;
@@ -275,13 +281,15 @@ namespace bmmo::sim {
 
         CKRenderManager* render_manager = context->GetRenderManager();
         if (render_manager->GetRenderDriverCount() > 0) {
-            CKRECT rect{0, 0, options.width, options.height};
-            engine->render_ = render_manager->CreateRenderContext(nullptr, 0, &rect, FALSE, 32);
+            CKRECT rect{0, 0, width, height};
+            // In builds with a hardware rasterizer the NULL driver comes last.
+            const int driver = window ? 0 : render_manager->GetRenderDriverCount() - 1;
+            engine->render_ = render_manager->CreateRenderContext(window, driver, &rect, FALSE, 32);
         }
-        if (!options.map_file.empty() && options.view != engine_options::view_update::off)
-            engine->options_.view = engine_options::view_update::full;
-        if (!engine->render_ && options.view != engine_options::view_update::off) {
-            error = "The view update requires a render context";
+        if (!options.map_file.empty() && options.view != view_update::off)
+            engine->options_.view = view_update::full;
+        if (!engine->render_ && (window || options.view != view_update::off)) {
+            error = "Could not create the requested render context";
             return nullptr;
         }
         if (!engine->render_) engine->log("warning: no headless render context; running without one");
@@ -455,7 +463,7 @@ namespace bmmo::sim {
         ++ticks_;
         drain_player_commands();
         if (options_.present) options_.present(*this);
-        else if (options_.view != engine_options::view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
+        else if (options_.view != view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
         return true;
     }
 
@@ -498,7 +506,7 @@ namespace bmmo::sim {
         ++ticks_;
         drain_player_commands();
         if (options_.present) options_.present(*this);
-        else if (options_.view != engine_options::view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
+        else if (options_.view != view_update::off) UpdateViewWithoutDrawing(render_, options_.view);
         return true;
     }
 

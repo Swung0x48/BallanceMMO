@@ -11,6 +11,8 @@
 // closing contexts leaves the plugins alive until the last engine is gone.
 // All live worlds must use the same game directory.
 
+#include "update_view.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -31,7 +33,6 @@ class BtsHostAccess;   // Ballance TAS Studio savestates: the tick count (common
 
 namespace bmmo::sim {
     struct engine_options {
-        enum class view_update { off, score_positions, full };
         std::filesystem::path game_root;      // directory containing base.cmo
         std::string composition = "base.cmo";
         int width = 1024;
@@ -51,11 +52,10 @@ namespace bmmo::sim {
         // and pickup feedback, or for all transforms before presentation.
         view_update view = view_update::off;
         // A presenter owns the draw decision and handles any skipped frames.
+        void* (*make_window)(int& width, int& height) = nullptr;
         void (*present)(class headless_engine&) = nullptr;
         std::function<void(const std::string&)> log;  // optional sink
     };
-
-    void UpdateViewWithoutDrawing(CKRenderContext* context, engine_options::view_update mode);
 
     class headless_engine {
     public:
@@ -123,7 +123,7 @@ namespace bmmo::sim {
         // needs it, or every VxMath / CK2_3D operation before the level's first hull runs at the wrong precision.
         void set_reset_precision_on_load(bool on) { reset_precision_on_load_ = on; }
 
-        engine_options::view_update view_mode() const { return options_.view; }
+        view_update view_mode() const { return options_.view; }
         CKRenderContext* render_context() const { return render_; }
         uint64_t ticks() const { return ticks_; }
         CKContext* context() const { return context_; }
