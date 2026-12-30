@@ -3,6 +3,8 @@
 The engine sources come from the named clones at the revisions in inputs.txt.
 The CK2 pin includes the proposed child order and output write operations.
 The two diffs carry BallanceMMO's session and rollback access over the current physics libraries.
+Both the standalone export and Studio apply these same files. The collision surface
+removal API belongs to physics_RT and the contact comparator query belongs to IVP.
 They adapt the host changes from CKBuildingBlocks 9592598 and its IVP input 91aabea.
 The explosion random seed belongs to the physics manager in each world.
 Neither these patches nor the export changes how CK2 executes a script.

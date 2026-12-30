@@ -46,11 +46,11 @@
      integrated_energy_damp = 0.0;
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.hxx
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/ivp/ivp_physics/ivp_environment.hxx
-@@ -408,6 +409,8 @@
+@@ -408,7 +409,8 @@
      // A host can order opaque identities without depending on heap addresses.
      // The default preserves the original client_data pointer comparison.
      typedef IVP_BOOL (*Client_Data_Compare)(const void *, const void *);
-+    bool has_client_data_compare() const { return client_data_compare != 0; }
+     bool has_client_data_compare() const { return client_data_compare != nullptr; }
 +    bool independent_movement_checks;
      void set_client_data_compare(Client_Data_Compare compare) { client_data_compare = compare; }
      IVP_BOOL client_data_is_less(const void *a, const void *b) const

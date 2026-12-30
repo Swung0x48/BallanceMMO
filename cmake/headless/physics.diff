@@ -78,26 +78,28 @@
 +}
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsCollisionDetection.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsCollisionDetection.cpp
-@@ -322,3 +322,8 @@
+@@ -253,4 +253,9 @@
+ };
 
-     return CKBR_OK;
- }
-+
 +PhysicsCallback *BmmoMakeCallback_CollisionDetection(CKIpionManager *man, CKBehavior *beh)
 +{
 +    return new PhysicsCollDetectionCallback(man, beh);
 +}
++
+ int PhysicsCollDetection(const CKBehaviorContext &behcontext)
+ {
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsContinuousContact.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsContinuousContact.cpp
-@@ -380,3 +380,8 @@
+@@ -285,4 +285,9 @@
+ };
 
-     return CKBR_OK;
- }
-+
 +PhysicsCallback *BmmoMakeCallback_ContinuousContact(CKIpionManager *man, CKBehavior *beh)
 +{
 +    return new PhysicsContinuousContactCallback(man, beh);
 +}
++
+ int PhysicsContinuousContact(const CKBehaviorContext &behcontext)
+ {
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsForce.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/PhysicsForce.cpp
 @@ -114,6 +114,9 @@
@@ -224,15 +226,16 @@
 +}
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSpring.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/Behaviors/SetPhysicsSpring.cpp
-@@ -234,3 +234,8 @@
+@@ -168,4 +168,9 @@
+ };
 
-     return CKBR_OK;
- }
-+
 +PhysicsCallback *BmmoMakeCallback_Spring(CKIpionManager *man, CKBehavior *beh)
 +{
 +    return new PhysicsSpringCall(man, beh);
 +}
++
+ int SetPhysicsSpring(const CKBehaviorContext &behcontext)
+ {
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.cpp
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.cpp
 @@ -238,6 +238,14 @@
@@ -313,37 +316,6 @@
  }
 
  void CKIpionManager::ResetSimulationClock()
-@@ -1088,6 +1132,30 @@
-         m_CollisionSurfaces->add(name, collisionSurface);
-         OwnCollisionSurface(collisionSurface, compactSurface);
-     }
-+}
-+
-+CKBOOL CKIpionManager::RemoveCollisionSurface(const char *name)
-+{
-+    if (!name || !m_CollisionSurfaces)
-+        return FALSE;
-+
-+    IVP_SurfaceManager *surman = (IVP_SurfaceManager *)m_CollisionSurfaces->find(name);
-+    if (!surman)
-+        return FALSE;
-+
-+    m_CollisionSurfaces->remove(name);
-+
-+    for (int i = m_CollisionSurfaceOwners.len() - 1; i >= 0; --i)
-+    {
-+        PhysicsCollisionSurface *surface = m_CollisionSurfaceOwners.element_at(i);
-+        if (surface && surface->m_SurfaceManager == surman)
-+        {
-+            m_CollisionSurfaceOwners.remove_at(i);
-+            DeleteCollisionSurfaceOwner(surface);
-+        }
-+    }
-+
-+    return TRUE;
- }
-
- void CKIpionManager::DeleteCollisionSurfaces()
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
 @@ -135,6 +135,31 @@
@@ -378,11 +350,12 @@
      int CreatePhysicsObjectOnParameters(CK3dEntity *target, int convexCount, CKMesh **convexes,
                                          int ballCount, VxVector *ballPositions, float *ballRadii,
                                          int concaveCount, CKMesh **concaves, float ballRadius,
-@@ -208,6 +233,10 @@
+@@ -208,8 +233,11 @@
      void AddCollisionSurface(const char *name, IVP_SurfaceManager *collisionSurface,
                               IVP_Compact_Surface *compactSurface);
 
-+    CKBOOL RemoveCollisionSurface(const char *name);
+     // Remove one named surface and release its owned geometry.
+     CKBOOL RemoveCollisionSurface(const char *name);
 +    void SetBmmoPhysics(CKBOOL on);
 +    void NotifyScriptWakeup(IVP_Real_Object *object);
 +    void WakeUpFromScript(IVP_Real_Object *object);
