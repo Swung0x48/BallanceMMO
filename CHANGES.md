@@ -10,6 +10,7 @@
 | Game setup | Apply player fixes and patch new explosion scripts at load time. Studio and SimTool share the legacy replay edit that bypasses Set Position in three explosion scripts. The CK2 reference keeps the redirected links in their original order for object dumps. Compiled graphs omit them. The edit can change where pieces fly compared with the original game. |
 | Studio state | Save input, silent sound sources and random state for replay. Creating the default material early aligns object IDs across rendered and headless runs. Screen mode counts and x87 precision can affect IDs and pickup timing. |
 | TT Simple Shadow | Script capture includes the shadow buffer so its texture, scale and floor IDs survive a restore. Other opaque buffers stay excluded. |
+| TT Extra | Script capture includes the ball array in its original order so pickups can resume during flight. |
 | Physics and rollback | Rollback, the plugin and SimTool share physics_RT snapshots. SimTool checks that a ball follows the same path after loading a snapshot. Public CK2 calls restore script order and values without extra writes. |
 | Standalone build | The exporter pins engine sources. Studio and the standalone exporter share the session and rollback patches in `cmake/headless`. The libraries supply named surface removal and the contact comparator query. Multiplayer mode can change sleep timing and ball contact order. VxMath sorting, shared x87 settings and checked arithmetic aim to preserve the game's rounding and hull order. |
 

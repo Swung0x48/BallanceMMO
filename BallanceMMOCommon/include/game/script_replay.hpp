@@ -2920,9 +2920,12 @@ namespace bmmo::game {
             // These local buffers contain values and object IDs only.
             if (guid == CKPGUID_VOIDBUF) {
                 auto* block = CKBehavior::Cast(parameter->GetOwner());
-                if (block && block->IsUsingFunction() &&
-                    block->GetPrototypeGuid() == CKGUID(0x7f0517c2, 0x52cc76bb) && block->GetLocalParameter(0) == parameter)
-                    return false; // TT Simple Shadow
+                if (!block || !block->IsUsingFunction()) return true;
+                const CKGUID prototype = block->GetPrototypeGuid();
+                if (prototype == CKGUID(0x7f0517c2, 0x52cc76bb)) // TT Simple Shadow
+                    return block->GetLocalParameter(0) != parameter;
+                if (prototype == CKGUID(0x36106bd9, 0x51813906)) // TT Extra
+                    return block->GetLocalParameter(1) != parameter;
                 return true;
             }
             // A 2D curve (a block's progression curve) serializes with bytes
