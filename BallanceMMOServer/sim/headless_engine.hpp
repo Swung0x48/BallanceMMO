@@ -24,6 +24,7 @@
 #include <game/menu_driver.hpp>
 
 class CKContext;
+class InterfaceManager;
 class CKTimeManager;
 class CKRenderContext;
 class CKIpionManager;
@@ -150,6 +151,9 @@ namespace bmmo::sim {
         CKContext* context_ = nullptr;
         CKTimeManager* time_ = nullptr;
         CKRenderContext* render_ = nullptr;
+        // Found once: the managers live as long as the context.
+        InterfaceManager* interface_ = nullptr;
+        unsigned char* keyboard_ = nullptr;
         void* game_info_ = nullptr;
         uint64_t ticks_ = 0;
         float frame_ms_ = 0.0f;

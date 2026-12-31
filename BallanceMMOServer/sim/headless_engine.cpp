@@ -270,6 +270,8 @@ namespace bmmo::sim {
             error = "headless CKContext is missing a required manager";
             return nullptr;
         }
+        engine->keyboard_ = null_input_keyboard_state(context);
+        engine->interface_ = InterfaceManager::GetManager(context);
 
         if (auto* interface_manager = InterfaceManager::GetManager(context)) {
             interface_manager->SetPlayerCommandHandler(player_command_handler, engine.get());
@@ -433,10 +435,9 @@ namespace bmmo::sim {
     }
 
     void headless_engine::drain_player_commands() {
-        auto* interface_manager = InterfaceManager::GetManager(context_);
-        if (!interface_manager) return;
+        if (!interface_) return;
         TTPlayerCommand command;
-        while (interface_manager->PollPlayerCommand(command))
+        while (interface_->PollPlayerCommand(command))
             log("ignored player command type " + std::to_string(command.type));
     }
 
@@ -668,15 +669,15 @@ namespace bmmo::sim {
 
     void headless_engine::set_key(unsigned key, bool down) {
         if (key >= 256) return;
-        if (auto* state = null_input_keyboard_state(context_)) state[key] = down ? KS_PRESSED : KS_RELEASED;
+        if (keyboard_) keyboard_[key] = down ? KS_PRESSED : KS_RELEASED;
     }
 
     void headless_engine::set_keyboard_state(const unsigned char* keys) {
-        if (auto* state = null_input_keyboard_state(context_)) std::memcpy(state, keys, 256);
+        if (keyboard_) std::memcpy(keyboard_, keys, 256);
     }
 
     void headless_engine::clear_keys() {
-        if (auto* state = null_input_keyboard_state(context_)) std::memset(state, 0, 256);
+        if (keyboard_) std::memset(keyboard_, 0, 256);
     }
 
     CKIpionManager* headless_engine::physics() const {
