@@ -2088,7 +2088,7 @@ namespace {
                                                 std::string& error) {
                 return attach_mirror_navigation(player, entity, ball_type, error);
             };
-            p.mute_event_log = [](bool muted) { bmmo::physics::set_event_log_muted(muted); };
+            p.mute_event_log = [this](bool muted) { bmmo::physics::set_event_log_muted(engine_->physics(), muted); };
             // The own ball's (E7): its ball table row and recipe, the
             // PreSimulate capture of its Physicalize, and its body re-made
             // and taken out (own_body_control).

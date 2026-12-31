@@ -85,7 +85,7 @@ namespace bmmo::physics {
     // changed.  False with a message, nothing changed (the table entry).
     bool joint_blocks_order(CKIpionManager* physics, const uint32_t* behavior_ids, const int16_t* orders, uint32_t count,
                             uint32_t& moved, std::string& error);
-    void set_event_log_muted(bool muted);
+    void set_event_log_muted(CKIpionManager* physics, bool muted);
     // v23, the PreSimulate queue (rollback-engine-gaps design 2.2.2, gap Q;
     // engine change #20).  physics_state.cpp; see the table entries
     // of the same names in physics_rt_api.h.  rebuild returns the entries
@@ -101,10 +101,10 @@ namespace bmmo::physics {
     // format drain_event_log has) in a buffer of their own, drained by
     // drain_muted_recipes: a client's record of the births a replayed frame
     // made.  Off by default; everything else stays muted.
-    void set_event_log_keep_muted_recipes(bool keep);
-    std::string drain_muted_recipes();
+    void set_event_log_keep_muted_recipes(CKIpionManager* physics, bool keep);
+    std::string drain_muted_recipes(CKIpionManager* physics);
     // The kept buffer's length, not drained (bridge v33's measure, FULL step AUD3).
-    size_t muted_recipes_size();
+    size_t muted_recipes_size(CKIpionManager* physics);
 
     bool step_physics(CKIpionManager* physics, float delta_ms, std::string& error);
     // Engine change #6: while enabled, the retail Unphysicalize block keeps

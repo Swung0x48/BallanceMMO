@@ -920,15 +920,14 @@ namespace {
 
     // v33 (FULL step AUD3): the recipes of a muted frame kept and drained.
     int32_t api_event_log_keep_muted_recipes(void* manager, int32_t keep) {
-        (void)manager;
-        bmmo::physics::set_event_log_keep_muted_recipes(keep != 0);
+        bmmo::physics::set_event_log_keep_muted_recipes(static_cast<CKIpionManager*>(manager), keep != 0);
         return 1;
     }
 
     int32_t api_drain_muted_recipes(void* manager, char* buffer, uint32_t buffer_size) {
-        (void)manager;
-        if (!buffer) return static_cast<int32_t>(bmmo::physics::muted_recipes_size());
-        const std::string text = bmmo::physics::drain_muted_recipes();
+        auto* physics = static_cast<CKIpionManager*>(manager);
+        if (!buffer) return static_cast<int32_t>(bmmo::physics::muted_recipes_size(physics));
+        const std::string text = bmmo::physics::drain_muted_recipes(physics);
         if (buffer_size) std::snprintf(buffer, buffer_size, "%s", text.c_str());
         return static_cast<int32_t>(text.size());
     }
@@ -1089,8 +1088,8 @@ namespace {
     }
 
     int32_t api_set_event_log_muted(void* manager, int32_t muted, char* error, uint32_t error_size) {
-        (void)manager; (void)error; (void)error_size;
-        bmmo::physics::set_event_log_muted(muted != 0);
+        (void)error; (void)error_size;
+        bmmo::physics::set_event_log_muted(static_cast<CKIpionManager*>(manager), muted != 0);
         return 1;
     }
 

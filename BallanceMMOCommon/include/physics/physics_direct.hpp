@@ -130,7 +130,7 @@ namespace bmmo::physics {
         }
         bool step_physics(float delta_ms, std::string& error) const { return bmmo::physics::step_physics(manager, delta_ms, error); }
         bool set_event_log_muted(bool muted, std::string&) const {
-            bmmo::physics::set_event_log_muted(muted);
+            bmmo::physics::set_event_log_muted(manager, muted);
             return true;
         }
 
@@ -263,8 +263,8 @@ namespace bmmo::physics {
         int restore_trafo_originals() const { return bmmo::physics::restore_trafo_originals(manager); }
         // The recipes of a muted frame (bridge API v33 on retail; FULL step
         // AUD3, session_host_world.hpp birth_feed).
-        void set_event_log_keep_muted_recipes(bool keep) const { bmmo::physics::set_event_log_keep_muted_recipes(keep); }
-        std::string drain_muted_recipes() const { return bmmo::physics::drain_muted_recipes(); }
+        void set_event_log_keep_muted_recipes(bool keep) const { bmmo::physics::set_event_log_keep_muted_recipes(manager, keep); }
+        std::string drain_muted_recipes() const { return bmmo::physics::drain_muted_recipes(manager); }
     };
 
     // Every movable body's name in the engine's table order, minus the names

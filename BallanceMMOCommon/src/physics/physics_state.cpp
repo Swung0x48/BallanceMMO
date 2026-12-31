@@ -55,6 +55,7 @@
 #include <map>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -533,14 +534,6 @@ namespace bmmo::physics {
             std::string name;
             int remaining;
         };
-        std::vector<psi_watch>& psi_watches() {
-            static std::vector<psi_watch>* v = new std::vector<psi_watch>();
-            return *v;
-        }
-        void psi_watch_forget(IVP_Real_Object* object) {
-            auto& v = psi_watches();
-            v.erase(std::remove_if(v.begin(), v.end(), [object](const psi_watch& w) { return w.object == object; }), v.end());
-        }
         // Step OWNB's probe (BMMO_HULL_PROBE=<name prefix>, lines appended
         // to BMMO_HULL_PROBE_FILE): a body's collision bookkeeping at its
         // creation, its script wake, the start of its first PSIs and the
@@ -562,10 +555,6 @@ namespace bmmo::physics {
                              physics_rt::DescribeHullBookkeeping(object).c_str());
                 std::fclose(f);
             }
-        }
-        std::vector<psi_watch>& hull_watches() {
-            static std::vector<psi_watch>* v = new std::vector<psi_watch>();
-            return *v;
         }
         std::string describe_core_for_psi(const IVP_Real_Object* object) {
             const IVP_Core* core = object ? object->get_core() : nullptr;
@@ -614,6 +603,7 @@ namespace bmmo::physics {
             std::string text;
             IVP_Environment* environment = nullptr;
             CKIpionManager* manager = nullptr;   // for the creation parameters (engine change #19)
+            std::vector<psi_watch> psi_watches, hull_watches;
 
             // A replay re-executes mechanism scripts whose Physics WakeUp
             // and births would otherwise be logged as live events
@@ -758,12 +748,9 @@ namespace bmmo::physics {
                 g_surface_memo_generation.fetch_add(1);
                 g_body_set_generation.fetch_add(1);
                 record("deleted", event);
-                if (event && event->real_object) psi_watch_forget(event->real_object);
-                if (event && event->real_object) {
-                    auto& h = hull_watches();
-                    IVP_Real_Object* gone = event->real_object;
-                    h.erase(std::remove_if(h.begin(), h.end(), [gone](const psi_watch& w) { return w.object == gone; }), h.end());
-                }
+                if (event && event->real_object)
+                    for (auto* watches : {&psi_watches, &hull_watches})
+                        std::erase_if(*watches, [&](const psi_watch& w) { return w.object == event->real_object; });
             }
             void event_object_created(IVP_Event_Object* event) override {
                 g_body_set_generation.fetch_add(1);
@@ -775,10 +762,10 @@ namespace bmmo::physics {
                 static const char* probe = std::getenv("BMMO_PSI_PROBE");
                 if (probe && *probe && event && event->real_object && event->real_object->get_name()
                         && std::strncmp(event->real_object->get_name(), probe, std::strlen(probe)) == 0)
-                    psi_watches().push_back({event->real_object, event->real_object->get_name(), 6});
+                    psi_watches.push_back({event->real_object, event->real_object->get_name(), 6});
                 if (event && hull_probe_matches(event->real_object)) {
                     hull_probe_write(event->real_object, muted ? "created(replay)" : "created");
-                    hull_watches().push_back({event->real_object, event->real_object->get_name(), 8});
+                    hull_watches.push_back({event->real_object, event->real_object->get_name(), 8});
                 }
                 // Diagnostics: BMMO_SIM_ALLOC_PERTURB=1 leaks a pseudo-random block after
                 // every body creation so later heap addresses land elsewhere; any change
@@ -802,132 +789,141 @@ namespace bmmo::physics {
                 environment = nullptr;
             }
         };
-        // Never destroyed: the IVP environment may outlive static storage at
-        // process exit and would call into a dead listener.
-        event_log_listener& g_event_log = *new event_log_listener();
-
         // Fires at the beginning of every PSI: the watched bodies' state as
         // the PSI finds them, i.e. the result of the previous PSI.
         class psi_probe : public IVP_Listener_PSI {
         public:
+            explicit psi_probe(event_log_listener& log) : log(log) {}
+            event_log_listener& log;
             IVP_Environment* environment = nullptr;
             void event_PSI(IVP_Event_PSI* event) override {
-                if (!hull_watches().empty()) {
-                    auto& h = hull_watches();
+                if (!log.hull_watches.empty()) {
+                    auto& h = log.hull_watches;
                     for (auto& w: h) {
-                        hull_probe_write(w.object, g_event_log.muted ? "psi(replay)" : "psi");
+                        hull_probe_write(w.object, log.muted ? "psi(replay)" : "psi");
                         --w.remaining;
                     }
                     h.erase(std::remove_if(h.begin(), h.end(), [](const psi_watch& w) { return w.remaining <= 0; }), h.end());
                 }
-                if (g_event_log.muted) return;
-                auto& v = psi_watches();
-                if (v.empty() || g_event_log.text.size() > 256 * 1024) return;
+                if (log.muted) return;
+                auto& v = log.psi_watches;
+                if (v.empty() || log.text.size() > 256 * 1024) return;
                 char stamp[64];
                 std::snprintf(stamp, sizeof(stamp), "t=%.6f ", event && event->environment
                     ? event->environment->get_current_time().get_seconds() : -1.0);
                 for (auto& w: v) {
-                    g_event_log.text += stamp;
-                    g_event_log.text += "psi ";
-                    g_event_log.text += w.name;
-                    g_event_log.text += '|';
-                    g_event_log.text += describe_core_for_psi(w.object);
-                    g_event_log.text += ';';
+                    log.text += stamp;
+                    log.text += "psi ";
+                    log.text += w.name;
+                    log.text += '|';
+                    log.text += describe_core_for_psi(w.object);
+                    log.text += ';';
                     --w.remaining;
                 }
                 v.erase(std::remove_if(v.begin(), v.end(), [](const psi_watch& w) { return w.remaining <= 0; }), v.end());
             }
-            void environment_will_be_deleted(IVP_Environment*) override { environment = nullptr; psi_watches().clear(); }
+            void environment_will_be_deleted(IVP_Environment*) override { environment = nullptr; log.psi_watches.clear(); }
         };
-        psi_probe& g_psi_probe = *new psi_probe();
+
+        // A world's log. Its manager holds it, and deletes the environment that calls it first.
+        struct event_log {
+            event_log_listener listener;
+            psi_probe probe{listener};
+        };
+        event_log& log_of(CKIpionManager* physics) {
+            if (!physics->m_EventLog) physics->m_EventLog = std::make_shared<event_log>();
+            return *static_cast<event_log*>(physics->m_EventLog.get());
+        }
 
         // The engine calls this only for an explicit script wake-up; the
         // environment check already happened in CKIpionManager. It shares the
         // listener's log so the entries keep one format and one drain point.
-        void record_script_wakeup(IVP_Real_Object* object) {
-            if (hull_probe_matches(object)) hull_probe_write(object, g_event_log.muted ? "script_wakeup(replay)" : "script_wakeup");
-            if (g_event_log.muted) return;
-            if (!object || g_event_log.text.size() > 256 * 1024) return;
+        void record_script_wakeup(CKIpionManager* physics, IVP_Real_Object* object) {
+            event_log_listener& log = log_of(physics).listener;
+            if (hull_probe_matches(object)) hull_probe_write(object, log.muted ? "script_wakeup(replay)" : "script_wakeup");
+            if (log.muted) return;
+            if (!object || log.text.size() > 256 * 1024) return;
             IVP_Environment* environment = object->get_environment();
             char stamp[64];
             std::snprintf(stamp, sizeof(stamp), "t=%.6f ", environment
                 ? environment->get_current_time().get_seconds() : -1.0);
-            g_event_log.text += stamp;
-            g_event_log.text += "script_wakeup";
-            g_event_log.text += ' ';
-            g_event_log.text += object->get_name() ? object->get_name() : "?";
-            g_event_log.text += ';';
+            log.text += stamp;
+            log.text += "script_wakeup";
+            log.text += ' ';
+            log.text += object->get_name() ? object->get_name() : "?";
+            log.text += ';';
         }
 
         // A SetPhysicsForce block built its controller (design 9.26
         // diagnostics): "t=<s> force <name>|f=..|p=..|<immediate|deferred>".
-        void record_force(IVP_Real_Object* object, const IVP_U_Point* force, const IVP_U_Point* pos, int deferred) {
-            if (g_event_log.muted) return;
-            if (!object || !force || !pos || g_event_log.text.size() > 256 * 1024) return;
+        void record_force(CKIpionManager* physics, IVP_Real_Object* object, const IVP_U_Point* force, const IVP_U_Point* pos, int deferred) {
+            event_log_listener& log = log_of(physics).listener;
+            if (log.muted) return;
+            if (!object || !force || !pos || log.text.size() > 256 * 1024) return;
             IVP_Environment* environment = object->get_environment();
             char line[400];
             std::snprintf(line, sizeof(line), "t=%.6f force %s|f=%a,%a,%a|p=%a,%a,%a|%s;",
                 environment ? environment->get_current_time().get_seconds() : -1.0,
                 object->get_name() ? object->get_name() : "?", force->k[0], force->k[1], force->k[2],
                 pos->k[0], pos->k[1], pos->k[2], deferred ? "deferred" : "immediate");
-            g_event_log.text += line;
+            log.text += line;
         }
 
         // A Set Physics Ball Joint built its constraint (design 9.26
         // diagnostics): "t=<s> constraint <reference>|<attached>|<immediate|deferred>".
-        void record_constraint(IVP_Real_Object* reference, IVP_Real_Object* attached, int deferred) {
-            if (g_event_log.muted) return;
-            if (!reference || g_event_log.text.size() > 256 * 1024) return;
+        void record_constraint(CKIpionManager* physics, IVP_Real_Object* reference, IVP_Real_Object* attached, int deferred) {
+            event_log_listener& log = log_of(physics).listener;
+            if (log.muted) return;
+            if (!reference || log.text.size() > 256 * 1024) return;
             IVP_Environment* environment = reference->get_environment();
             char stamp[64];
             std::snprintf(stamp, sizeof(stamp), "t=%.6f ", environment
                 ? environment->get_current_time().get_seconds() : -1.0);
-            g_event_log.text += stamp;
-            g_event_log.text += "constraint ";
-            g_event_log.text += reference->get_name() ? reference->get_name() : "?";
-            g_event_log.text += '|';
-            g_event_log.text += attached && attached->get_name() ? attached->get_name() : "?";
-            g_event_log.text += deferred ? "|deferred|" : "|immediate|";
+            log.text += stamp;
+            log.text += "constraint ";
+            log.text += reference->get_name() ? reference->get_name() : "?";
+            log.text += '|';
+            log.text += attached && attached->get_name() ? attached->get_name() : "?";
+            log.text += deferred ? "|deferred|" : "|immediate|";
             char fp[48];
             bmmo_fp_env_text(fp, sizeof(fp));
-            g_event_log.text += fp;
-            g_event_log.text += ';';
+            log.text += fp;
+            log.text += ';';
         }
     }
 
-    void set_event_log_muted(bool muted) { g_event_log.muted = muted; }
-    void set_event_log_keep_muted_recipes(bool keep) { g_event_log.keep_muted_recipes = keep; }
-    std::string drain_muted_recipes() {
-        std::string out;
-        out.swap(g_event_log.muted_recipes);
-        return out;
+    void set_event_log_muted(CKIpionManager* physics, bool muted) {
+        if (physics) log_of(physics).listener.muted = muted;
     }
-    size_t muted_recipes_size() { return g_event_log.muted_recipes.size(); }
+    void set_event_log_keep_muted_recipes(CKIpionManager* physics, bool keep) {
+        if (physics) log_of(physics).listener.keep_muted_recipes = keep;
+    }
+    std::string drain_muted_recipes(CKIpionManager* physics) {
+        return physics ? std::exchange(log_of(physics).listener.muted_recipes, {}) : std::string();
+    }
+    size_t muted_recipes_size(CKIpionManager* physics) {
+        return physics ? log_of(physics).listener.muted_recipes.size() : 0;
+    }
 
     std::string drain_event_log(CKIpionManager* physics) {
-        IVP_Environment* environment = physics ? physics->GetEnvironment() : nullptr;
-        if (environment && g_event_log.environment != environment) {
-            environment->add_listener_object_global(&g_event_log);
-            g_event_log.environment = environment;
+        if (!physics) return {};
+        auto& [log, probe] = log_of(physics);
+        IVP_Environment* environment = physics->GetEnvironment();
+        if (environment && log.environment != environment) {
+            environment->add_listener_object_global(&log);
+            log.environment = environment;
             g_body_set_generation.fetch_add(1);   // bodies made before the listener went unseen
-            g_event_log.text += "listener installed;";
+            log.text += "listener installed;";
         }
-        if (environment) g_event_log.manager = physics;
-        if (environment && g_psi_probe.environment != environment) {
-            environment->add_listener_PSI(&g_psi_probe);
-            g_psi_probe.environment = environment;
+        if (environment) log.manager = physics;
+        if (environment && probe.environment != environment) {
+            environment->add_listener_PSI(&probe);
+            probe.environment = environment;
         }
-        // The observer is a manager member, so a new environment or manager
-        // needs its own hook even though the log itself is shared.
-        if (physics && physics->m_ScriptWakeupObserver != &record_script_wakeup)
-            physics->m_ScriptWakeupObserver = &record_script_wakeup;
-        if (physics && physics->m_ConstraintObserver != &record_constraint)
-            physics->m_ConstraintObserver = &record_constraint;
-        if (physics && physics->m_ForceObserver != &record_force)
-            physics->m_ForceObserver = &record_force;
-        std::string out;
-        out.swap(g_event_log.text);
-        return out;
+        physics->m_ScriptWakeupObserver = &record_script_wakeup;
+        physics->m_ConstraintObserver = &record_constraint;
+        physics->m_ForceObserver = &record_force;
+        return std::exchange(log.text, {});
     }
 
     std::string describe_cores_exact(CKIpionManager* physics) {
@@ -2190,9 +2186,9 @@ namespace bmmo::physics {
             // No event-log entry: a created / deleted pair or a birth recipe
             // under the template's name would reach the hosts' lifecycle
             // readers (drain_event_log, drain_muted_recipes).
-            const bool was_muted = g_event_log.muted, was_keeping = g_event_log.keep_muted_recipes;
-            g_event_log.muted = true;
-            g_event_log.keep_muted_recipes = false;
+            event_log_listener& log = log_of(physics).listener;
+            const bool was_muted = std::exchange(log.muted, true);
+            const bool was_keeping = std::exchange(log.keep_muted_recipes, false);
             std::vector<char> surface_buffer(surface, surface + std::strlen(surface) + 1);
             CKMesh* convexes[1] = {mesh};
             VxVector shift(0.0f, 0.0f, 0.0f);
@@ -2222,8 +2218,8 @@ namespace bmmo::physics {
                 error = "CreatePhysicsObjectOnParameters failed for the template (" + std::to_string(result) + ")";
             }
             delete material;
-            g_event_log.muted = was_muted;
-            g_event_log.keep_muted_recipes = was_keeping;
+            log.muted = was_muted;
+            log.keep_muted_recipes = was_keeping;
             CK_ID id = entity->GetID();
             CKDependencies none;
             context->DestroyObjects(&id, 1, CK_DESTROY_FREEID, &none);

@@ -41,7 +41,7 @@
          IVP_Constraint *constraint = m_IpionManager->CreateConstraint(&tmpl);
          beh->SetLocalParameterValue(IVP_HANDLE, &constraint);
 +        if (m_IpionManager->m_ConstraintObserver)
-+            m_IpionManager->m_ConstraintObserver(objR, objA, m_IpionManager->m_ProcessingQueuedCallbacks > 0);
++            m_IpionManager->m_ConstraintObserver(m_IpionManager, objR, objA, m_IpionManager->m_ProcessingQueuedCallbacks > 0);
 
          return CKBR_ACTIVATENEXTFRAME;
      }
@@ -51,7 +51,7 @@
          PhysicsControllerForce *controller = new PhysicsControllerForce(obj, pos, force, beh->GetID());
          beh->SetLocalParameterValue(0, &controller);
 +        if (m_IpionManager->m_ForceObserver)
-+            m_IpionManager->m_ForceObserver(obj, &force, &pos, m_IpionManager->m_ProcessingQueuedCallbacks > 0);
++            m_IpionManager->m_ForceObserver(m_IpionManager, obj, &force, &pos, m_IpionManager->m_ProcessingQueuedCallbacks > 0);
 
          return 1;
      }
@@ -112,7 +112,7 @@
 +{
 +    if (m_ScriptWakeupObserver && object && object->get_environment() == m_Environment
 +        && !object->get_core()->physical_unmoveable)
-+        m_ScriptWakeupObserver(object);
++        m_ScriptWakeupObserver(this, object);
 +}
 +
 +void CKIpionManager::WakeUpFromScript(IVP_Real_Object *object)
@@ -128,7 +128,15 @@
  void CKIpionManager::ResetSimulationClock()
 --- a/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
 +++ b/submodule/Ballanced/Source/BuildingBlocks/physics_RT/CKIpionManager.h
-@@ -256,6 +256,9 @@
+@@ -34,6 +34,7 @@
+ #include "PhysicsSnapshotState.h"
+ 
+ #include <map>
++#include <memory>
+ #include <vector>
+ 
+ #define TERRATOOLS_GUID CKGUID(0x56495254, 0x4f4f4c53)
+@@ -256,6 +257,9 @@
 
      // Remove one named surface and release its owned geometry.
      CKBOOL RemoveCollisionSurface(const char *name);
@@ -138,7 +146,7 @@
      void DeleteCollisionSurfaces();
      void DeletePrivateCollisionSurface(CK_ID owner);
      void DeletePrivateCollisionSurfaces();
-@@ -319,6 +322,21 @@
+@@ -319,6 +323,22 @@
      float field_FC;
      float field_104;
      PhysicsObjectTable m_PhysicsObjects;
@@ -146,10 +154,11 @@
 +    CK_ID m_KeepLevelBodiesExcept;
 +    XArray<CK_ID> m_KeepLevelBodiesFree;
 +
-+    void (*m_ScriptWakeupObserver)(IVP_Real_Object *object);
++    void (*m_ScriptWakeupObserver)(CKIpionManager *manager, IVP_Real_Object *object);
 +
-+    void (*m_ConstraintObserver)(IVP_Real_Object *reference, IVP_Real_Object *attached, int deferred);
-+    void (*m_ForceObserver)(IVP_Real_Object *object, const IVP_U_Point *force_ws, const IVP_U_Point *pos_cs, int deferred);
++    void (*m_ConstraintObserver)(CKIpionManager *manager, IVP_Real_Object *reference, IVP_Real_Object *attached, int deferred);
++    void (*m_ForceObserver)(CKIpionManager *manager, IVP_Real_Object *object, const IVP_U_Point *force_ws, const IVP_U_Point *pos_cs, int deferred);
++    std::shared_ptr<void> m_EventLog;   // of the host's observers, which make it; goes after the environment they listen to
 +    int m_ProcessingQueuedCallbacks;
 +    int m_IndependentMovementChecks;
 +

@@ -8272,7 +8272,7 @@ namespace {
         const auto destroy = [&](const std::vector<rc_birth>& list) {
             std::set<std::string> done;
             int destroyed = 0;
-            bmmo::physics::set_event_log_muted(true);
+            bmmo::physics::set_event_log_muted(physics, true);
             for (auto it = list.rbegin(); it != list.rend(); ++it) {
                 if (!done.insert(it->birth.name).second) continue;
                 const auto first = std::find_if(list.begin(), list.end(),
@@ -8285,7 +8285,7 @@ namespace {
                 }
                 bmmo::game::put_back_birth(context, it->birth.name, first->birth);
             }
-            bmmo::physics::set_event_log_muted(false);
+            bmmo::physics::set_event_log_muted(physics, false);
             return destroyed;
         };
 
