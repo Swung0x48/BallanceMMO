@@ -3067,7 +3067,7 @@ namespace bmmo::physics {
         // entry for the target frame, the generator restarts from it: the
         // explosion's draws are a function of (seed, set) alone (design 2.6).
         const CKGUID kSetPositionGuid(0xe456e78a, 0x456789aa);
-        CKBEHAVIORFCT g_set_position_original = nullptr;
+        std::atomic<CKBEHAVIORFCT> g_set_position_original{nullptr};   // the same for every world
 
         int explosion_set_position(const CKBehaviorContext& behcontext) {
             CKBehavior* beh = behcontext.Behavior;
@@ -3082,7 +3082,8 @@ namespace bmmo::physics {
             else restore_explosion_pieces(behcontext.Context);
             if (state && frame)
                 if (const auto seed = state->seeds.find(frame); seed != state->seeds.end()) random_reset(physics, seed->second);
-            return g_set_position_original ? g_set_position_original(behcontext) : CKBR_OK;
+            const CKBEHAVIORFCT original = g_set_position_original.load(std::memory_order_relaxed);
+            return original ? original(behcontext) : CKBR_OK;
         }
 
         int patch_explosion_placement(CKBehavior* script) {
@@ -3092,7 +3093,7 @@ namespace bmmo::physics {
                 CKBehavior* block = script->GetSubBehavior(i);
                 if (!block || !block->IsUsingFunction() || block->GetPrototypeGuid() != kSetPositionGuid) continue;
                 if (block->GetFunction() == &explosion_set_position) continue;
-                if (!g_set_position_original) g_set_position_original = block->GetFunction();
+                g_set_position_original.store(block->GetFunction(), std::memory_order_relaxed);
                 block->SetFunction(&explosion_set_position);
                 ++patched;
             }
