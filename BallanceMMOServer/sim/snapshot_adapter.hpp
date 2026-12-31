@@ -82,6 +82,7 @@ protected:
         }
     };
 
+    // Writes only the device's own state.
     virtual CKSTRING state(record io) = 0;
     CKSTRING Save(CKSnapshotWriter& out) const override {
         return const_cast<device_state*>(this)->state({&out, nullptr, false});
@@ -89,7 +90,10 @@ protected:
     CKSTRING Check(CKSnapshotReader& in) const override {
         return const_cast<device_state*>(this)->state({nullptr, &in, false});
     }
-    CKSTRING Load(CKSnapshotReader& in) override { return state({nullptr, &in, true}); }
+    CKSTRING Load(CKSnapshotReader& in) override {
+        in.OwnStateOnly();
+        return state({nullptr, &in, true});
+    }
 };
 
 }
