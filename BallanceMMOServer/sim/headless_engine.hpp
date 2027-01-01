@@ -43,7 +43,6 @@ namespace bmmo::sim {
         // Ballance TAS Studio (docs/engine.md 10): accuracy switches, applied to the context by create(); the defaults
         // are the Studio's default run.
         int screen_mode_rows = 0;         // rows TT List ScreenModes writes; 0: one per mode of the NULL rasterizer
-        bool extra_x87 = true;            // TT Extra computes as the 2002 TT_Gravity_RT.dll's x87 code
         bool default_mat_at_load = true;  // the render manager's Default Mat is made when the composition loads
         // Step CMAP: a custom map (a level file outside the slots, the arena) loaded into the requested slot
         // instead of the slot's own file - the slot still picks the ball, music and sky (game/custom_map.hpp).
