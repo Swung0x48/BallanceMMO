@@ -10,7 +10,7 @@
              return CKBR_OK;
          }
 @@ -209,7 +211,12 @@
-                                                        mass, collisionGroup, startFrozen, enableCollision,
+                                                        mass, collisionGroup.CStr(), startFrozen, enableCollision,
                                                         autoCalcMassCenter, linearSpeedDampening, rotSpeedDampening);
          if (ret == CK_OK)
 +        {
