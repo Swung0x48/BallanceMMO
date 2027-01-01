@@ -1,11 +1,11 @@
 # Clone             Revision                                  Location below Ballanced
 Ballanced           0b9b65a031658d01f7ab921482e7a1646429dbeb  .
 NeMo2               ead3819bbb55d5cf958d6e13ae21ac7445aca157  Source/NeMo2
-CK2                 e4891e1cb38e839480e59a4e67b7b36cb9158c38  Source/CK2
-VxMath              1c6499df3f6a7cbdb468bbea5b9e834df39fe183  Source/VxMath
-BuildingBlocks      f56c19be202af4377b52dc394b8c66098952820a  Source/BuildingBlocks
-physics_RT          b4b5855a2ce47e6eff45aa65bfea0d5e12df189b  Source/BuildingBlocks/physics_RT
-ivp                 563e62a724f780677980ff6900c0a22a13cf625b  Source/BuildingBlocks/physics_RT/ivp
+CK2                 37cf6d6eeab3162f32ee449861b590a3d5694aea  Source/CK2
+VxMath              050c187afb63758b8de3e6ccf146e383516aeaf4  Source/VxMath
+BuildingBlocks      a9b2760397c4b224e58a88cbac59271cd0598ed3  Source/BuildingBlocks
+physics_RT          bcc31ec959c45d6430d5ee569f6a41b252235726  Source/BuildingBlocks/physics_RT
+ivp                 bd82012f2574f4c5b0554ca45120ebfee86844e1  Source/BuildingBlocks/physics_RT/ivp
 RenderEngine        59b2f76a8ec4358fd178047facf2c379f24301c3  Source/RenderEngine
 Player              b0453a77976cf364dd18f6d4c33b977789edc543  Source/Player
 Plugins             3308205ec236421af3b508a71a1c68df8f2884ec  Source/Plugins
