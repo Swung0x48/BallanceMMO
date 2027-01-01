@@ -906,6 +906,7 @@ namespace bmmo::physics {
     }
 
     std::string drain_event_log(CKIpionManager* physics) {
+        PhysicsScope own(physics);
         if (!physics) return {};
         auto& [log, probe] = log_of(physics);
         IVP_Environment* environment = physics->GetEnvironment();
@@ -1074,6 +1075,7 @@ namespace bmmo::physics {
     }
 
     bool step_physics(CKIpionManager* physics, float delta_ms, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "no physics environment";
@@ -1092,6 +1094,7 @@ namespace bmmo::physics {
     }
 
     bool reset_session_clock(CKIpionManager* physics, int seed, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Environment* environment = physics ? physics->GetEnvironment() : nullptr;
         if (!environment) {
@@ -1488,6 +1491,7 @@ namespace bmmo::physics {
     }
 
     std::string describe_presimulate_queue(CKIpionManager* physics) {
+        PhysicsScope own(physics);
         if (!physics || !physics->m_PreSimulateCallbacks) return "no queue";
         std::string out;
         int count = 0;
@@ -1556,6 +1560,7 @@ namespace bmmo::physics {
     }
 
     void hull_probe(CKIpionManager* physics, const char* entity_name, const char* label) {
+        PhysicsScope own(physics);
         if (!hull_probe_prefix() || !physics || !entity_name) return;
         CK3dEntity* entity = find_entity(physics, bounded(entity_name, BMMO_PHYSICS_NAME_SIZE));
         PhysicsObject* object = entity ? physics->GetPhysicsObject(entity) : nullptr;
@@ -1563,6 +1568,7 @@ namespace bmmo::physics {
     }
 
     std::string describe_body(CKIpionManager* physics, const char* entity_name) {
+        PhysicsScope own(physics);
         CK3dEntity* entity = physics ? find_entity(physics, bounded(entity_name, BMMO_PHYSICS_NAME_SIZE)) : nullptr;
         PhysicsObject* object = entity ? physics->GetPhysicsObject(entity) : nullptr;
         IVP_Real_Object* real = object ? object->m_RealObject : nullptr;
@@ -1696,6 +1702,7 @@ namespace bmmo::physics {
 
     int set_contacts(CKIpionManager* physics, const char* entity_name, const bmmo_physics_contact* in, int count,
                      uint32_t flags, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Real_Object* real = real_object_of(physics, entity_name, error);
         if (!real) return -1;
@@ -1829,6 +1836,7 @@ namespace bmmo::physics {
     }
 
     bool recheck_body(CKIpionManager* physics, const char* entity_name, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Real_Object* real = real_object_of(physics, entity_name, error);
         if (!real) return false;
@@ -1993,6 +2001,7 @@ namespace bmmo::physics {
                         const double position[3], const double rotation[4],
                         const float linear[3], const float angular[3], bool wake,
                         std::string& error, bool recheck) {
+        PhysicsScope own(physics);
         // Byte for byte what this entry has always done: the unconditional
         // wake, and no leapfrog restore.
         return write_body_state(physics, entity_name, position, rotation, linear, angular,
@@ -2004,6 +2013,7 @@ namespace bmmo::physics {
                         const double position[3], const double rotation[4],
                         const float linear[3], const float angular[3], wake_mode mode,
                         bool recheck, std::string& error) {
+        PhysicsScope own(physics);
         sleep_action action = sleep_action::keep;
         if (mode == wake_mode::wake) action = sleep_action::wake_if_frozen;
         else if (mode == wake_mode::freeze) action = sleep_action::freeze_if_simulated;
@@ -2014,6 +2024,7 @@ namespace bmmo::physics {
 
     bool physicalize(CKIpionManager* physics, const char* entity_name, const ball_recipe& recipe,
                      const char* collision_group, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -2090,6 +2101,7 @@ namespace bmmo::physics {
 
     bool set_body_matrix(CKIpionManager* physics, const char* entity_name, const float matrix[16], bool simulated,
                          std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -2126,6 +2138,7 @@ namespace bmmo::physics {
     }
 
     bool unphysicalize(CKIpionManager* physics, const char* entity_name, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -2229,6 +2242,7 @@ namespace bmmo::physics {
 
     bool hull_template(CKIpionManager* physics, const char* surface, const char* mesh_name,
                        bmmo_physics_hull_template& out, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         out = {};
         if (!physics || !physics->GetEnvironment() || !physics->m_Context) {
@@ -2269,6 +2283,7 @@ namespace bmmo::physics {
     }
 
     bool set_body_guard(CKIpionManager* physics, bool enable, const char* except_entity, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics) {
             error = "no physics manager";
@@ -2415,6 +2430,7 @@ namespace bmmo::physics {
     }
 
     bool force_block_set(CKIpionManager* physics, uint32_t behavior_id, const bmmo_physics_force_block& in, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         CKContext* context = physics ? physics->m_Context : nullptr;
         auto* beh = context ? CKBehavior::Cast(context->GetObject(static_cast<CK_ID>(behavior_id))) : nullptr;
@@ -2439,6 +2455,7 @@ namespace bmmo::physics {
     }
 
     bool joint_block_set(CKIpionManager* physics, uint32_t id, const bmmo_physics_joint_image& in, std::string& error) {
+        PhysicsScope own(physics);
         physics_rt::JointImage image;
         std::memcpy(&image, &in, sizeof(image));
         return physics_rt::joint_block_set(physics, id, image, error);
@@ -2446,6 +2463,7 @@ namespace bmmo::physics {
 
     bool joint_blocks_order(CKIpionManager* physics, const uint32_t* ids, const int16_t* orders,
                             uint32_t count, uint32_t& moved, std::string& error) {
+        PhysicsScope own(physics);
         return physics_rt::joint_blocks_order(physics, ids, orders, count, moved, error);
     }
 
@@ -2471,6 +2489,7 @@ namespace bmmo::physics {
     }
 
     bool set_clock_state(CKIpionManager* physics, const bmmo_physics_clock_state& in, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Environment* env = physics ? physics->GetEnvironment() : nullptr;
         if (!env) {
@@ -2585,6 +2604,7 @@ namespace bmmo::physics {
 
     bool set_body_group(CKIpionManager* physics, const char* entity_name, const char* collision_group,
                         std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -2608,6 +2628,7 @@ namespace bmmo::physics {
 
     bool install_player_collision_filter(CKIpionManager* physics, const char* player_group_prefix,
                                          std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Environment* environment = physics ? physics->GetEnvironment() : nullptr;
         if (!environment) {
@@ -2836,6 +2857,7 @@ namespace bmmo::physics {
 
     bool push_impulse(CKIpionManager* physics, const char* entity_name, const float direction_ws[3], float speed,
                       uint32_t behavior_id, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -3107,6 +3129,7 @@ namespace bmmo::physics {
     // its ball, every transform in the chain is an exact operation (products
     // with 0 and 1, one addition) and both engines agree bit for bit.
     int restore_trafo_originals(CKIpionManager* physics) {
+        PhysicsScope own(physics);
         return physics ? restore_explosion_pieces(physics->m_Context) : -1;
     }
 
@@ -3214,6 +3237,7 @@ namespace bmmo::physics {
 
     bool trafo_set_register(CKIpionManager* physics, uint32_t player, const uint32_t frames[3], const uint32_t* explosions,
                             int explosion_count, trafo_set_report& out, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         out = trafo_set_report{};
         CKContext* context = physics ? physics->m_Context : nullptr;
@@ -3277,6 +3301,7 @@ namespace bmmo::physics {
     }
 
     bool trafo_set_unregister(CKIpionManager* physics, uint32_t player, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         trafo_bridge_state* state = physics ? find_trafo_state(physics) : nullptr;
         if (!state || !state->sets.count(player)) {
@@ -3298,6 +3323,7 @@ namespace bmmo::physics {
     }
 
     void trafo_set_seed(CKIpionManager* physics, uint32_t frame_id, int32_t seed) {
+        PhysicsScope own(physics);
         if (!physics) return;
         trafo_bridge_state& state = trafo_states()[physics];
         if (seed == 0) state.seeds.erase(static_cast<CK_ID>(frame_id));
@@ -3305,6 +3331,7 @@ namespace bmmo::physics {
     }
 
     int trafo_set_unmake(CKIpionManager* physics, uint32_t frame_id, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         CKContext* context = physics ? physics->m_Context : nullptr;
         CKScene* scene = context ? context->GetCurrentScene() : nullptr;
@@ -3332,6 +3359,7 @@ namespace bmmo::physics {
     }
 
     bool trafo_set_filter(CKIpionManager* physics, bool enable, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         IVP_Environment* environment = physics ? physics->GetEnvironment() : nullptr;
         if (!physics) {
@@ -3791,6 +3819,7 @@ namespace bmmo::physics {
 
     bool airship_zone_set(CKIpionManager* physics, bool enable, const char* own_group, airship_zone_box& out,
                           std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         out = airship_zone_box{};
         if (!physics) {
@@ -3868,6 +3897,7 @@ namespace bmmo::physics {
     }
 
     void airship_zone_release(CKIpionManager* physics, const char* entity_name, uint32_t tick, bool undo) {
+        PhysicsScope own(physics);
         auto* state = physics ? find_airship_state(physics) : nullptr;
         if (!state || !state->enabled) return;
         CK3dEntity* entity = find_entity(physics, bounded(entity_name, BMMO_PHYSICS_NAME_SIZE));
@@ -4161,6 +4191,7 @@ namespace bmmo::physics {
 
     bool spawn_ghost_set(CKIpionManager* physics, bool enable, bool respawns, double radius, spawn_ghost_info& out,
                          std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         out = spawn_ghost_info{};
         if (!physics) {
@@ -4247,6 +4278,7 @@ namespace bmmo::physics {
     }
 
     bool spawn_ghost_birth(CKIpionManager* physics, const char* group) {
+        PhysicsScope own(physics);
         spawn_ghost_state_t* state = physics ? find_spawn_ghost_state(physics) : nullptr;
         if (!state || !state->enabled || !group || !*group) return false;
         auto& g = state->groups[bounded(group, IVP_NO_COLL_GROUP_STRING_LEN)];
@@ -4339,6 +4371,7 @@ namespace bmmo::physics {
 
     bool adopt_own_group(CKIpionManager* physics, const char* entity_name, const char* group, own_group_result& out,
                          std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         out = own_group_result{};
         if (!physics || !physics->GetEnvironment()) {
@@ -4361,6 +4394,7 @@ namespace bmmo::physics {
 
     int queue_own_group(CKIpionManager* physics, const char* entity_name, const char* group, uint32_t behavior_id,
                         std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->GetEnvironment()) {
             error = "physics environment is unavailable";
@@ -4401,6 +4435,7 @@ namespace bmmo::physics {
     }
 
     bool spawn_ghost_forget(CKIpionManager* physics, const char* group) {
+        PhysicsScope own(physics);
         spawn_ghost_state_t* state = physics ? find_spawn_ghost_state(physics) : nullptr;
         if (!state || !state->enabled || !group || !*group) return false;
         return state->groups.erase(bounded(group, IVP_NO_COLL_GROUP_STRING_LEN)) != 0;
@@ -4474,6 +4509,7 @@ namespace bmmo::physics {
 
     bool set_clock_guard(CKIpionManager* physics, bool enable, float time_factor, uint32_t behavior_id,
                          uint32_t pause_behavior_id, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics) {
             error = "the clock guard needs an existing physics manager";
@@ -4576,6 +4612,7 @@ namespace bmmo::physics {
 
     int callbacks_rebuild(CKIpionManager* physics, const std::vector<uint32_t>& scope,
                           const std::vector<bmmo_physics_callback>& target, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         PhysicsCallbackContainer* queue = physics ? physics->m_PreSimulateCallbacks : nullptr;
         if (!queue) {
@@ -4612,6 +4649,7 @@ namespace bmmo::physics {
     }
 
     int callbacks_hold(CKIpionManager* physics, const std::vector<uint32_t>& executed, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics) {
             error = "no physics manager";
@@ -4650,6 +4688,7 @@ namespace bmmo::physics {
     }
 
     int callbacks_unhold(CKIpionManager* physics, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         auto& states = callback_queue::queue_states();
         const auto found = states.find(physics);
@@ -4692,6 +4731,7 @@ namespace bmmo::physics {
     }
 
     bool callback_scope_set(CKIpionManager* physics, int mode, const std::vector<uint32_t>& scope, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics) {
             error = "no physics manager";

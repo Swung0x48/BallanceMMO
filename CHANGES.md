@@ -16,6 +16,8 @@
 | Physics and rollback | Rollback, the plugin and SimTool share physics_RT snapshots. SimTool checks that a ball follows the same path after loading a snapshot. Public CK2 calls restore script order and values without extra writes. |
 | Standalone build | The exporter pins engine sources. Studio and the standalone exporter share the session and rollback patches in `cmake/headless`. The libraries supply named surface removal and the contact comparator query. Multiplayer mode can change sleep timing and ball contact order. VxMath sorting, shared x87 settings and checked arithmetic aim to preserve the game's rounding and hull order. |
 | Several worlds | Worlds can run at once, each on a thread of its own. Every physics manager has its own event log, and patching the explosion scripts keeps nothing for the process. Rooms still take turns on one thread. Drawing and sound were not made ready for this. |
+| Memory of a world | physics_RT keeps what a world allocates in one region and ends the program if physics allocates without a scope. The turn of a headless engine opens that scope, and so does every bridge function that changes physics. Results are the same. |
+| Handles for values | The blocks of CKBuildingBlocks read values through handles. The patch for physics in `cmake/headless` follows them in its context lines only. |
 
 ## General cleanup
 

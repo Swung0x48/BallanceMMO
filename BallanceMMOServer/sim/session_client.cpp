@@ -3454,6 +3454,7 @@ namespace {
             if (!navigation_known_) return;
             CKIpionManager* physics = engine_->physics();
             if (!physics || !physics->m_PreSimulateCallbacks) return;
+            PhysicsScope scope(physics);
             if (auto* behavior = CKBehavior::Cast(engine_->context()->GetObject(navigation_.ball_navigation)))
                 physics->m_PreSimulateCallbacks->Process(new own_physicalize_callback(physics, behavior, this, serial, tick));
         }
