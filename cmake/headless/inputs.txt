@@ -3,7 +3,7 @@ Ballanced           0b9b65a031658d01f7ab921482e7a1646429dbeb  .
 NeMo2               ead3819bbb55d5cf958d6e13ae21ac7445aca157  Source/NeMo2
 CK2                 37cf6d6eeab3162f32ee449861b590a3d5694aea  Source/CK2
 VxMath              050c187afb63758b8de3e6ccf146e383516aeaf4  Source/VxMath
-BuildingBlocks      beb6b917c4e3e85d699fd38b72b831db76b10391  Source/BuildingBlocks
+BuildingBlocks      005ade2bbe9ebf83998fbc4b87a5128b841e656d  Source/BuildingBlocks
 physics_RT          c7ed82341b372fa61eb1be35dbe764b21d65efed  Source/BuildingBlocks/physics_RT
 ivp                 aadd568ef76f07b99acd16325b52d1825ac42793  Source/BuildingBlocks/physics_RT/ivp
 RenderEngine        59b2f76a8ec4358fd178047facf2c379f24301c3  Source/RenderEngine
