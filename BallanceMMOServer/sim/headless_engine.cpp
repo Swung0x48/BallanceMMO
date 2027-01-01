@@ -195,7 +195,7 @@ namespace bmmo::sim {
         }
     }
 
-    headless_engine::turn::turn(headless_engine& engine) {
+    headless_engine::turn::turn(headless_engine& engine) : region_(engine.region()) {
 #ifdef VX_X87_GAME
         if (engine.entered_) return;
         owner_ = &engine;
@@ -678,6 +678,11 @@ namespace bmmo::sim {
 
     void headless_engine::clear_keys() {
         if (keyboard_) std::memset(keyboard_, 0, 256);
+    }
+
+    IVP_Region* headless_engine::region() const {
+        CKIpionManager* manager = context_ ? physics() : nullptr;
+        return manager ? &manager->m_Region : nullptr;
     }
 
     CKIpionManager* headless_engine::physics() const {

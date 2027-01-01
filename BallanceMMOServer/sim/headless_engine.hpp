@@ -19,6 +19,7 @@
 #include <memory>
 #include <string>
 
+#include <ivu_region.hxx>
 #include <ivu_x87.hxx>
 #include <entity/session.hpp>
 #include <game/menu_driver.hpp>
@@ -75,6 +76,7 @@ namespace bmmo::sim {
             turn(const turn&) = delete;
             turn& operator=(const turn&) = delete;
         private:
+            IVP_Region_Scope region_;   // what physics allocates is this world's
             headless_engine* owner_ = nullptr;
             IVP_X87_Control previous_{};
             bool had_selection_ = false;
@@ -134,6 +136,7 @@ namespace bmmo::sim {
         void log(const std::string& text) const;
 
     private:
+        IVP_Region* region() const;
         headless_engine();
         bool finish_load(const std::string& resolved_file, std::string& error);
         bool retry_process(int status, std::string& error);

@@ -336,6 +336,7 @@ namespace bmmo::physics {
     bool navigation_create(CKIpionManager* physics, const char* ball_entity, const char* direction_ref_entity,
                            uint32_t behavior_id, const float (*directions)[3], int leaf_count, float force_value,
                            std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !physics->m_Context || !ball_entity || !*ball_entity || !direction_ref_entity
                 || !*direction_ref_entity || !directions || leaf_count <= 0 || leaf_count > 8) {
@@ -374,6 +375,7 @@ namespace bmmo::physics {
 
     bool navigation_input(CKIpionManager* physics, const char* ball_entity, uint8_t keys, const float right[3],
                           const float up[3], const float dir[3], bool active, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !ball_entity) {
             error = "invalid navigation arguments";
@@ -403,6 +405,7 @@ namespace bmmo::physics {
 
     bool navigation_set_ball(CKIpionManager* physics, const char* ball_entity, const char* new_ball_entity,
                              float force_value, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !ball_entity || !new_ball_entity || !*new_ball_entity) {
             error = "invalid navigation arguments";
@@ -432,6 +435,7 @@ namespace bmmo::physics {
     }
 
     bool navigation_destroy(CKIpionManager* physics, const char* ball_entity, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !ball_entity) {
             error = "invalid navigation arguments";
@@ -452,6 +456,7 @@ namespace bmmo::physics {
     }
 
     void navigation_apply_pending(CKIpionManager* physics) {
+        PhysicsScope own(physics);
         auto wit = registry().find(physics);
         if (wit == registry().end() || !physics->m_Context) return;
         for (auto& [name, entry]: wit->second.entries) {
@@ -486,6 +491,7 @@ namespace bmmo::physics {
 
     bool navigation_poll(CKIpionManager* physics, const char* ball_entity, bool enable, const int* key_codes,
                          const uint32_t* key_blocks, int count, std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         if (!physics || !ball_entity || (enable && (!key_codes || !key_blocks || count <= 0 || count > 8))) {
             error = "invalid navigation arguments";
@@ -541,6 +547,7 @@ namespace bmmo::physics {
 
     bool navigation_set_state(CKIpionManager* physics, const char* ball_entity, const bmmo_physics_nav_state& state,
                               std::string& error) {
+        PhysicsScope own(physics);
         error.clear();
         auto wit = physics ? registry().find(physics) : registry().end();
         if (wit == registry().end() || !ball_entity) {
