@@ -7878,7 +7878,7 @@ namespace {
                     cell.row = r;
                     cell.column = c;
                     cell.type = a->GetColumnType(c);
-                    CKUINTPTR* e = a->GetElement(static_cast<size_t>(r), static_cast<size_t>(c));
+                    const CKUINTPTR* e = a->GetElement(static_cast<size_t>(r), static_cast<size_t>(c));
                     if (!e) continue;
                     if (cell.type == CKARRAYTYPE_STRING) {
                         const char* t = reinterpret_cast<const char*>(*e);
@@ -7910,7 +7910,7 @@ namespace {
         for (const auto& cell: cells) {
             auto* a = CKDataArray::Cast(context->GetObject(cell.array));
             if (!a || cell.row >= a->GetRowCount() || cell.column >= a->GetColumnCount()) continue;
-            CKUINTPTR* e = a->GetElement(static_cast<size_t>(cell.row), static_cast<size_t>(cell.column));
+            const CKUINTPTR* e = a->GetElement(static_cast<size_t>(cell.row), static_cast<size_t>(cell.column));
             if (!e) continue;
             bool differs = false;
             if (cell.type == CKARRAYTYPE_STRING) {
@@ -7929,7 +7929,10 @@ namespace {
                 }
             } else if (*e != cell.value) {
                 differs = true;
-                *e = cell.value;
+                CKDWORD value = static_cast<CKDWORD>(cell.value);
+                const CKBOOL order = a->m_Order;  // whether it counts as sorted stays as it was
+                a->SetElementValue(cell.row, cell.column, &value);
+                a->m_Order = order;
             }
             if (differs) {
                 ++written;

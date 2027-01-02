@@ -214,6 +214,7 @@ namespace bmmo::sim {
             CK_SOUNDMANAGER_CAPS GetCaps() override { return static_cast<CK_SOUNDMANAGER_CAPS>(0); }
             void* CreateSource(CK_WAVESOUND_TYPE flags, CKWaveFormat* format, CKDWORD bytes, CKBOOL) override {
                 if (!format || bytes == 0 || bytes > 256u * 1024u * 1024u) return nullptr;
+                ++changes_;
                 auto* source = new (std::nothrow) silent_source;
                 if (!source) return nullptr;
                 source->format = *format;
@@ -229,6 +230,7 @@ namespace bmmo::sim {
             void* DuplicateSource(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
                 if (!source) return nullptr;
+                ++changes_;
                 auto* copy = new (std::nothrow) silent_source(*source);
                 if (copy && source->locked) {
                     try {
@@ -241,7 +243,10 @@ namespace bmmo::sim {
                 }
                 return copy;
             }
-            void ReleaseSource(void* source) override { delete static_cast<silent_source*>(source); }
+            void ReleaseSource(void* source) override {
+                ++changes_;
+                delete static_cast<silent_source*>(source);
+            }
             void Play(CKWaveSound* sound, void* raw, CKBOOL) override {
                 // CKWaveSound::PlayMinion plays a duplicated sound by passing
                 // sound == NULL and the SoundMinion wrapper (64 bytes) as the
@@ -249,12 +254,13 @@ namespace bmmo::sim {
                 // Treating the wrapper as a silent_source wrote past its end
                 // and corrupted the heap (found by AddressSanitizer).
                 if (!sound && raw) raw = static_cast<SoundMinion*>(raw)->m_Source;
-                if (auto* source = static_cast<silent_source*>(raw)) source->playing = TRUE;
+                play(raw, TRUE);
             }
             void Pause(CKWaveSound*, void* raw) override { InternalPause(raw); }
             void SetPlayPosition(void* raw, int position) override {
                 if (auto* source = static_cast<silent_source*>(raw))
                     source->play_position = std::clamp(position, 0, static_cast<int>(source->bytes->size()));
+                ++changes_;
             }
             int GetPlayPosition(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
@@ -268,6 +274,7 @@ namespace bmmo::sim {
                 auto* source = static_cast<silent_source*>(raw);
                 if (!source) return CKERR_INVALIDPARAMETER;
                 source->format = format;
+                ++changes_;
                 return CK_OK;
             }
             CKERROR GetWaveFormat(void* raw, CKWaveFormat& format) override {
@@ -294,6 +301,7 @@ namespace bmmo::sim {
                     }
                 }
                 source->locked = true;
+                ++changes_;
                 const CKDWORD first = std::min(count, size - write_cursor);
                 *ptr1 = source->bytes->data() + write_cursor;
                 *bytes1 = first;
@@ -303,10 +311,12 @@ namespace bmmo::sim {
             }
             CKERROR Unlock(void* raw, void*, CKDWORD, void*, CKDWORD) override {
                 if (raw) static_cast<silent_source*>(raw)->locked = false;
+                ++changes_;
                 return CK_OK;
             }
             void SetType(void* raw, CK_WAVESOUND_TYPE type) override {
                 if (auto* source = static_cast<silent_source*>(raw)) source->type = type;
+                ++changes_;
             }
             CK_WAVESOUND_TYPE GetType(void* raw) override {
                 auto* source = static_cast<silent_source*>(raw);
@@ -315,27 +325,27 @@ namespace bmmo::sim {
             void UpdateSettings(void* raw, CK_SOUNDMANAGER_CAPS, CKWaveSoundSettings& settings, CKBOOL set) override {
                 auto* source = static_cast<silent_source*>(raw);
                 if (!source) return;
-                if (set) source->settings = settings;
+                if (set) source->settings = settings, ++changes_;
                 else settings = source->settings;
             }
             void Update3DSettings(void* raw, CK_SOUNDMANAGER_CAPS, CKWaveSound3DSettings& settings, CKBOOL set) override {
                 auto* source = static_cast<silent_source*>(raw);
                 if (!source) return;
-                if (set) source->settings_3d = settings;
+                if (set) source->settings_3d = settings, ++changes_;
                 else settings = source->settings_3d;
             }
             void UpdateListenerSettings(CK_SOUNDMANAGER_CAPS, CKListenerSettings& settings, CKBOOL set) override {
-                if (set) listener_ = settings;
+                if (set) listener_ = settings, ++changes_;
                 else settings = listener_;
             }
             CKBOOL IsInitialized() override { return TRUE; }
 
         protected:
             void InternalPause(void* raw) override {
-                if (auto* source = static_cast<silent_source*>(raw)) source->playing = FALSE;
+                play(raw, FALSE);
             }
             void InternalPlay(void* raw, CKBOOL) override {
-                if (auto* source = static_cast<silent_source*>(raw)) source->playing = TRUE;
+                play(raw, TRUE);
             }
 
         public:
@@ -397,7 +407,20 @@ namespace bmmo::sim {
                 io.transfer(s.settings_3d);
             }
 
+            // CKSoundManager's own members are written without a word, so they are looked at; an instance of a sound goes
+            // on by itself.
+            CKQWORD GetStateVersion() const override {
+                if (m_Minions.Size()) return 0;
+                const seen now{m_ListenerEntity, m_BufferSize, m_Context->GetObjectsCountByClassID(CKCID_WAVESOUND), m_OldListenerPos};
+                if (std::memcmp(&now, &seen_, sizeof(now))) {
+                    seen_ = now;
+                    ++changes_;
+                }
+                return changes_;
+            }
+
             CKSTRING state(record io) override {
+                if (io.loading) ++changes_;
                 io.field(listener_);
                 io.field(m_ListenerEntity);
                 io.field(m_BufferSize);
@@ -449,7 +472,19 @@ namespace bmmo::sim {
                 return !io.loading || load_minions(instances) ? nullptr : "sound instance restore";
             }
 #endif
+            struct seen {
+                CK_ID listener;
+                CKDWORD buffer;
+                int waves;
+                VxVector position;
+            };
+            void play(void* raw, CKBOOL on) {
+                ++changes_;
+                if (auto* source = static_cast<silent_source*>(raw)) source->playing = on;
+            }
             CKListenerSettings listener_{};
+            mutable CKQWORD changes_ = 1;   // another number whenever a source or the listener may have changed
+            mutable seen seen_{};
         };
 
         // The retail scripts store keyboard keys as the "Keyboard Key"
