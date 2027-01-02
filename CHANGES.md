@@ -18,6 +18,7 @@
 | Several worlds | Worlds can run at once, each on a thread of its own. Every physics manager has its own event log, and patching the explosion scripts keeps nothing for the process. Rooms still take turns on one thread. Drawing and sound were not made ready for this. |
 | Memory of a world | physics_RT keeps what a world allocates in one region and ends the program if physics allocates without a scope. The turn of a headless engine opens that scope, and so does every bridge function that changes physics. Results are the same. |
 | Handles for values | The blocks of CKBuildingBlocks read values through handles. The patch for physics in `cmake/headless` follows them in its context lines only. |
+| Snapshot marks | The silent sound manager counts its changes, so a snapshot leaves it alone while no sound plays. SimTool writes the cells of data arrays through the array, as reCK2 asks, and keeps whether the array counts as sorted. Results are the same. |
 
 ## General cleanup
 
