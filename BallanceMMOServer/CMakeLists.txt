@@ -169,6 +169,8 @@ if (BMMO_BUILD_SIM)
     if (BMMO_PHYSICS_PORTABLE_MATH)
         target_compile_definitions(BallanceMMOSim PRIVATE IVP_PORTABLE_BMMO)
     endif ()
+    # Also the x87 settings: IVP's inline functions have another body for each, and the program keeps one.
+    target_compile_definitions(BallanceMMOSim PRIVATE $<TARGET_PROPERTY:ivp_physics,INTERFACE_COMPILE_DEFINITIONS>)
     target_compile_features(BallanceMMOSim PUBLIC cxx_std_20)
     # What the Player's newer sources need besides: two files, and the interface manager by its folder.
     target_sources(BallanceMMOSim PRIVATE "${BMMO_PLAYER_SRC_DIR}/CmdlineParser.cpp" "${BMMO_PLAYER_SRC_DIR}/PlayerOptions.cpp")
